@@ -1,41 +1,45 @@
-# Chạy OpenSwarm độc lập
+# Chạy OpenSwarm lần đầu
 
-Dùng Linux ARM64, Git, Bash, Docker Engine và Compose v2.24+. Xem [cài Docker](install-docker.md) và [dung lượng cùng phiên bản mẫu](single-host.md). Từ thư mục cha của checkout:
+Bài thử dùng **TinyRegressor**, một mô hình hồi quy nhỏ với dữ liệu tổng hợp. Sau hai vòng, công cụ kiểm tra trọng số chung của hai client và tính lại Weighted FedAvg. Bạn cần Git, Python 3.11, Docker Engine chạy Linux containers và Docker Compose v2.24 trở lên. Cần quyền tải hoặc nạp sẵn [bốn OCI images ARM64 đúng phiên bản](../config/image-manifest.json). Chạy `docker version` phải thấy phần **Server**.
 
-```bash
-git clone https://github.com/TheAnh-05-UIT/openswarm.git
-cd openswarm
-cp -n .env.example .env
-```
+## Windows AMD64 với Docker Desktop
 
-Sửa `.env` tại root. Chọn `RUN_ID` mới và xác nhận `EXCLUSIVE_OWNER_ACK=true` khi chỉ có một controller. Giữ cấu hình TinyRegressor cho lần thử đầu.
-
-```bash
-bash scripts/check.sh
-bash scripts/start.sh
-bash scripts/logs.sh
-```
-
-Khi controller và hai client đã hoàn tất, chạy từ cùng thư mục:
-
-```bash
-bash scripts/verify.sh
-bash scripts/verify-fedavg.sh
-bash scripts/stop.sh
-```
-
-Kỳ vọng hai vòng, receipt của hai client mỗi vòng, global checkpoint khớp và replay FedAvg thành công. `start.sh` có thể pull image. Lưu logs trước khi dừng đúng job. Nếu cần gỡ tài nguyên, dùng [hướng dẫn gỡ theo ownership](remove-deployment.md). Đây là mẫu TinyRegressor. Cấu hình [CNN](CLIENT_INTEGRATION.md) có bộ mô hình và dữ liệu riêng.
-
-## Smoke TinyRegressor qua Docker Desktop
-
-Cần Python 3.11, Docker Desktop đang chạy Linux containers và hỗ trợ giả lập `linux/arm64` trên Windows AMD64. Từ root OpenSwarm, đặt `$RunDir` thành đường dẫn **chưa tồn tại** trên ổ đĩa còn dung lượng. Chạy trong PowerShell:
+Mở **PowerShell** tại thư mục muốn lưu mã. Bật Linux containers và hỗ trợ chạy image `linux/arm64` qua giả lập.
 
 ```powershell
+git --version
+py -3.11 --version
 docker version
 docker compose version
+git clone https://github.com/TheAnh-05-UIT/openswarm.git
+Set-Location openswarm
+$RunDir = Join-Path (Resolve-Path ..).Path ("smoke-output-" + [guid]::NewGuid().ToString("N"))
 py -3.11 -B scripts/docker_smoke.py --output $RunDir --pull-missing
 ```
 
-Trên Linux có Engine cục bộ, dùng `python3.11` và giá trị output tương ứng. Launcher lấy pin từ [manifest TinyRegressor](../config/image-manifest.json), kiểm digest của image dùng cho từng service và chỉ pull image thiếu theo digest khi bật `--pull-missing`. Nó tạo cấu hình và project mới, dùng mạng nội bộ, chờ health trước khi huấn luyện, chạy hai verifier và dừng container thuộc project. Kiểm `result.json`, `logs/verify.stdout`, `logs/verify-fedavg.stdout` và `logs/running-after.stdout` dưới output. Mỗi lệnh có JSON chứa exit code. Giữ output để đọc log khi gặp lỗi. Dùng đường dẫn mới cho lần chạy tiếp.
+## Linux ARM64 native
 
-Các wrapper ở phần Linux ARM64 yêu cầu Docker Engine cục bộ qua Unix socket. Kết quả Docker Desktop dùng giả lập và chỉ xác minh smoke trên một máy. Xem [tích hợp CNN](CLIENT_INTEGRATION.md) để chạy fixture khác.
+Mở **Bash** tại thư mục muốn lưu mã. Cài [Docker Engine và Compose](install-docker.md), rồi dùng Docker context cục bộ. `uname -m` cần báo `aarch64` trên máy ARM64.
+
+```bash
+uname -m
+git --version
+python3.11 --version
+docker version
+docker compose version
+git clone https://github.com/TheAnh-05-UIT/openswarm.git
+cd openswarm
+run_dir="$(cd .. && pwd)/smoke-output-$(python3.11 -c 'import uuid; print(uuid.uuid4().hex)')"
+python3.11 -B scripts/docker_smoke.py --output "$run_dir" --pull-missing
+```
+
+Nếu đã có checkout, vào root OpenSwarm và chạy từ dòng đặt đường dẫn kết quả. Cờ `--pull-missing` tải image còn thiếu theo digest đã ghim. Bỏ cờ khi images đã có và bạn muốn chạy ngoại tuyến. Launcher tạo project mới, khai báo cấu hình cần thiết, chờ dịch vụ sẵn sàng và chạy trong mạng Docker nội bộ.
+
+## Kiểm tra kết quả và chạy lại
+
+- Mở `result.json` trong thư mục kết quả. Một bài thử đạt yêu cầu có `status: PASS`, `rounds: 2` và `running_containers_after: 0`.
+- Xem `logs/verify.stdout` để đối chiếu hai vòng và bốn biên nhận hoàn thành. Xem `logs/verify-fedavg.stdout` để biết sai số khi tính lại kết quả tổng hợp.
+- Launcher dừng container thuộc project của lần chạy và giữ thư mục kết quả. Nếu launcher bị gián đoạn, dùng tên project và Compose arguments đã ghi trong các JSON lệnh ở `logs/` để kiểm tra và dừng đúng project. Xem [vận hành một máy](LOCAL_DEPLOYMENT.md).
+- Tạo lại đường dẫn kết quả bằng dòng gán biến trước mỗi lần chạy. Nếu lỗi xảy ra trước khi có `result.json`, mở `logs/` và kiểm lệnh bị lỗi. [Xử lý lỗi](TROUBLESHOOTING.md)
+
+Khi đã hiểu bài thử, xem [tích hợp mô hình](CLIENT_INTEGRATION.md) để chạy CNN, hoặc [triển khai hai máy Linux ARM64](ARM64_DEPLOYMENT.md).
