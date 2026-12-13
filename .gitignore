@@ -6,10 +6,13 @@ secrets/*
 !secrets/.gitkeep
 *.pem
 *.key
+id_rsa
+id_ed25519
 credentials*
 # Dữ liệu phát sinh khi vận hành hoặc kiểm thử, không phải mã nguồn.
 checkpoints/
 data/
+datasets/
 runtime/
 logs/
 *.log
@@ -23,8 +26,38 @@ tests/tmp/
 *.tmp
 *.swp
 .DS_Store
+.venv/
+venv/
+.idea/
+.vscode/
+build/
+dist/
+*.egg-info/
+*.pcap
+*.pcapng
+*.pcap.gz
+*.pcapng.gz
+*.cap
+*.h5
+*.hdf5
+*.npz
+*.npy
+*.ckpt
+*.ckpt.*
+*.keras
+*.pt
+*.pth
+*.sqlite
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.iutfw
+!/config/assets/initial.iutfw
+!/multihost/assets/initial.iutfw
 
 work/
+/audit-reports/
 tests/evidence/
 multihost/evidence*/
 

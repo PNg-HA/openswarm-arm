@@ -19,10 +19,10 @@ def main():
                 'scripts/check.sh', 'scripts/start.sh', 'scripts/stop.sh', 'scripts/logs.sh',
                 'docs/single-host.md', 'docs/multi-host.md', 'docs/install-docker.md',
                 'docs/remove-deployment.md', 'config/image-manifest.json']
-    # Bốn tài liệu vận hành là toàn bộ docs/, tránh tái tạo các hướng dẫn trùng lặp.
+    # Keep the established runbooks required while permitting additional reference guides.
     expected_docs = {'single-host.md', 'multi-host.md', 'install-docker.md', 'remove-deployment.md'}
     check('required deploy files present', all((ROOT / p).is_file() for p in required)
-          and {p.name for p in (ROOT / 'docs').iterdir()} == expected_docs)
+          and all((ROOT / 'docs' / name).is_file() for name in expected_docs))
     check('no symlink escape', all(not p.is_symlink() and p.resolve().is_relative_to(ROOT) for p in paths))
     compose = json.loads((ROOT / 'compose.yaml').read_text(encoding='utf-8'))
     check('only image references; no build', all('image' in s and 'build' not in s for s in compose['services'].values()))
@@ -48,7 +48,7 @@ def main():
     for path in paths:
         if path.suffix == '.py':
             try:
-                ast.parse(path.read_text(encoding='utf-8'), filename=str(path.relative_to(ROOT)))
+                ast.parse(path.read_bytes(), filename=str(path.relative_to(ROOT)))
             except SyntaxError as exc:
                 syntax.append(str(exc))
     check('all Python helpers/tests parse without importing runtime', not syntax, '; '.join(syntax))

@@ -1,9 +1,8 @@
 # Triển khai một job chung trên hai host ARM64
 
-Tài liệu cho bộ cấu hình `multihost/`. Chỉ thực hiện các lệnh tạo file/container
-khi operator đã phê duyệt đúng thiết bị và pha thử nghiệm. Việc chuẩn hóa repo
-không triển khai vật lý hoặc chạy training. Runtime multi-host vẫn chưa xác minh.
-Chỉ cần repo này và bốn image đã phát hành; không cần source ứng dụng trên board.
+Tài liệu dùng profile TinyRegressor trong `multihost/` với bốn OCI images tương ứng.
+Các bước yêu cầu quyền vận hành Docker trên hai host. Quy trình đã được kiểm tra
+offline. Để xác minh runtime trên thiết bị đích, chạy job và thu checkpoint cùng receipts.
 
 ## 1. Topology và điều kiện
 
@@ -40,8 +39,7 @@ docker.io/24520115/independent-sl:v0.1.1-arm64@sha256:dd6fada36039aca41cd3b9590a
 
 Allowlist chỉ nhận SL v0.1.0, đúng tag v0.1.1 hoặc bản ghim trên; hai peers phải
 cùng reference. Source repo trên hai board phải có thay đổi allowlist đã review.
-Không sửa job/bundle cũ để nâng image. Nếu tiếp tục H2 đã seal thì dùng nguyên
-canonical bundle/RUN_ID được duyệt, không tạo một job khác theo ví dụ bên dưới.
+Khi đổi image, tạo bundle và run ID mới. Giữ nguyên canonical bundle của các job đã lưu.
 
 Chọn thư mục staging **mới**, ngoài dữ liệu single-host. Operator chuẩn bị quyền
 cho thư mục mới để UID:GID65532:65532 đọc/ghi; không chown thư mục hoặc volume cũ.
@@ -359,8 +357,8 @@ PY
 ```
 
 Ghi kết quả mỗi host/vantage, đủ local hairpin và cross-host. Không query job cũ
-thay job mới. Nếu chỉ được duyệt service-only H2, **dừng ở đây**; không chạy clients
-hoặc controller để thử callback.
+thay job mới. Nếu chỉ kiểm tra dịch vụ, dừng ở bước này. Phần tiếp theo sẽ khởi động
+huấn luyện.
 
 ### Training sau phê duyệt riêng
 
