@@ -1,33 +1,53 @@
 # Giao thức một vòng huấn luyện
 
+Các API dưới đây dùng trong mạng riêng của phiên huấn luyện. Khi đọc log, trước hết đối chiếu job và phiên dịch vụ, sau đó mới đối chiếu số vòng và phiên bản trọng số.
+
+| Khái niệm | Ý nghĩa |
+|---|---|
+| Session | Trạng thái làm việc của một SL gắn với job, danh sách nút, mô hình và phiên SN |
+| Epoch của SN | Danh tính phiên của dịch vụ, dùng để tách trạng thái mới với trạng thái cũ. Epoch huấn luyện ML là một lượt đi qua dữ liệu huấn luyện |
+| Round ID | Số thứ tự vòng phối hợp giữa các nút |
+| Model version | Phiên bản trọng số. Mỗi vòng kiểm tra phiên bản gốc trước khi nhận cập nhật |
+| Contribution | Trọng số mô hình cục bộ và số mẫu thực dùng, gắn với nút và vòng gửi |
+| Checksum | Giá trị băm để kiểm tra các bên có đang xử lý cùng nội dung trọng số |
+| IUTFW | Định dạng trao đổi trọng số gồm metadata và khối tensor float32 little-endian theo tên, thứ tự và kích thước đã thống nhất |
+| ACK | Xác nhận của SL gửi tới SN |
+| Completion receipt | Biên nhận hoàn thành từ client gửi cho bộ điều phối, gắn với vòng và trọng số đã áp dụng |
+| Barrier | Điểm đồng bộ do SN theo dõi. SWOP còn kiểm các biên nhận theo cấu hình trước khi tiến vòng |
+
+### Các điểm giao tiếp
+
 | Endpoint | Trách nhiệm |
 |---|---|
-| SN `GET /health` | Service, API version và epoch |
-| SN `POST /v1/peers`, `POST /v1/peers/{peer_id}/heartbeat` | Đăng ký và giữ lease bằng `X-Peer-Token` |
-| SN `POST /v1/rounds`, `GET /v1/rounds/current` | Mở và đọc trạng thái vòng |
-| SL `GET /v1/ml/session`, `POST /v1/ml/updates` | Kiểm base và nhận local payload |
-| SL `GET /v1/ml/global/{round_id}`, `POST /v1/ml/applied` | Lấy global và xác nhận đã áp dụng |
-| SN `POST /v1/rounds/{round_id}/ready` | ACK của SL cho barrier |
-| SWOP `POST /v1/controller/receipts` | Receipt của CNN client gắn peer, round, digest và exposure |
+| SN `GET /health` | Nhận diện dịch vụ, phiên bản API và epoch |
+| SN `POST /v1/peers`, `POST /v1/peers/{peer_id}/heartbeat` | Đăng ký nút và gia hạn thời gian hiện diện với `X-Peer-Token` |
+| SN `POST /v1/rounds`, `GET /v1/rounds/current` | Mở vòng và đọc trạng thái vòng |
+| SL `GET /v1/ml/session`, `POST /v1/ml/updates` | Kiểm tra trọng số gốc và gửi cập nhật cục bộ |
+| SL `GET /v1/ml/global/{round_id}`, `POST /v1/ml/applied` | Tải trọng số chung và xác nhận đã áp dụng |
+| SN `POST /v1/rounds/{round_id}/ready` | Nhận ACK của SL cho điểm đồng bộ |
+| SWOP `POST /v1/controller/receipts` | Nhận biên nhận CNN gắn với nút, vòng, checksum và số mẫu đã dùng |
 
 ```mermaid
 sequenceDiagram
     participant C as SWOP
     participant N as SN
-    participant P as SL leader
-    participant Q as SL peer
-    participant M as Các ML clients
-    C->>N: Mở vòng cho roster
-    M->>P: Nộp local contribution qua SL sở hữu
-    Q->>P: Gửi contribution của peer
-    P->>P: Weighted FedAvg theo số mẫu thực
-    P->>Q: Phân phối global
-    P-->>M: Client lấy global qua SL sở hữu
-    M->>P: Xác nhận áp dụng qua SL sở hữu
+    participant A as ML client A
+    participant P as SL-A · leader vòng này
+    participant Q as SL-B
+    participant B as ML client B
+    C->>N: Mở vòng cho danh sách tham gia
+    A->>P: Trọng số cục bộ và số mẫu
+    B->>Q: Trọng số cục bộ và số mẫu
+    Q->>P: Chuyển cập nhật của nút B
+    P->>P: Tổng hợp Weighted FedAvg
+    P->>Q: Phân phối trọng số chung
+    A->>P: Lấy trọng số và xác nhận áp dụng
+    B->>Q: Lấy trọng số và xác nhận áp dụng
     P->>N: ACK
     Q->>N: ACK
-    M->>C: Completion receipts
-    C->>N: Kiểm barrier trước vòng tiếp theo
+    A->>C: Biên nhận hoàn thành
+    B->>C: Biên nhận hoàn thành
+    C->>N: Kiểm tra điểm đồng bộ
 ```
 
-IUTFW chứa metadata có giới hạn và các khối float32 little-endian. Kiểm descriptor, thứ tự tên, shape, dtype, base version, epoch, producer và checksum. SWOP chỉ tiến vòng khi barrier và receipts khớp với model đã committed. Contribution thiếu, stale hoặc xung đột bị chặn. Replay giống hệt có tính idempotent trong phạm vi đã xác minh. Khi request ghi trả lỗi mơ hồ, đối chiếu journal và trạng thái thay vì tự gửi lại mutation.
+Khi đọc IUTFW, chương trình kiểm metadata của mô hình, thứ tự tensor, kiểu, kích thước, phiên bản gốc, epoch, bên tạo và checksum. Cập nhật thiếu, cũ hoặc xung đột bị chặn. Gửi lại cùng nội dung có tính idempotent trong phạm vi đã kiểm chứng. Nếu một yêu cầu ghi trả lỗi khiến bạn chưa biết thay đổi đã được ghi nhận hay chưa, đối chiếu nhật ký và trạng thái phiên trước khi gửi lại. [Tích hợp mô hình](CLIENT_INTEGRATION.md)

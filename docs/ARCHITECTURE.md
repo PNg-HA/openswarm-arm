@@ -1,21 +1,28 @@
 # Kiến trúc OpenSwarm
 
+OpenSwarm chia công việc thành ba phần. **SN và SWOP** quản lý phiên và vòng. **SL** trao đổi trọng số giữa các nút. **ML client** đọc dữ liệu và huấn luyện tại chỗ. Các dịch vụ giao tiếp qua API, còn lớp User-TF kết nối mô hình TensorFlow với quá trình trao đổi trọng số.
+
 ```mermaid
 flowchart LR
-    C["SWOP · điều phối"] --> N["SN · peer, epoch và barrier"]
-    C --> A["SL-A"]
-    C --> B["SL-B"]
-    X["ML-A"] <-->|"trọng số"| A
-    Y["ML-B"] <-->|"trọng số"| B
-    A <-->|"local/global"| B
-    A -->|"ACK"| N
-    B -->|"ACK"| N
-    X -->|"receipt"| C
-    Y -->|"receipt"| C
+    C["SWOP"] -.->|"mở và theo dõi vòng"| N["SN"]
+    C -.->|"kiểm tra phiên và phiên bản"| A["SL-A"]
+    C -.->|"kiểm tra phiên và phiên bản"| B["SL-B"]
+    X["ML client A"] <-->|"trọng số"| A
+    Y["ML client B"] <-->|"trọng số"| B
+    A <-->|"cập nhật và trọng số chung"| B
+    A -.->|"ACK"| N
+    B -.->|"ACK"| N
+    X -.->|"biên nhận"| C
+    Y -.->|"biên nhận"| C
 ```
 
-SN đăng ký peer và theo dõi heartbeat. SWOP mở vòng với roster và epoch dự kiến rồi theo dõi barrier. Mỗi ML client đọc dữ liệu cục bộ, huấn luyện từ base model, nộp contribution gồm trọng số và số mẫu thực dùng. SL leader tính Weighted FedAvg. SL gửi global cho client, báo ACK vào SN khi đạt điều kiện và chuyển trạng thái committed theo barrier của SN. SWOP còn kiểm cả completion receipt của client trước khi tiến vòng.
+Mỗi client có SL của mình và chỉ đọc dữ liệu đã phân bổ cho nó. Trên hai máy, máy A đặt SN, SWOP, SL-A và ML client A. Máy B đặt SL-B và ML client B. Trên một máy, các thành phần nằm trong cùng mạng Docker. [Triển khai hai máy](ARM64_DEPLOYMENT.md)
 
-Hai máy IoT là kiến trúc mục tiêu. Host A chứa SN, SWOP, SL-A và ML-A; Host B chứa SL-B và ML-B. Cấu hình nghiên cứu được đo trên hai EC2 ARM64. [Triển khai hai host](ARM64_DEPLOYMENT.md)
+## Từ trọng số khởi tạo đến vòng kế tiếp
 
-Khi SN hoặc SL đổi epoch do restart, checkpoint trên đĩa không khôi phục coordination state trong RAM. Vận hành trong mạng riêng, với một controller và peer đáng tin. [Protocol](PROTOCOL.md)
+1. **Chuẩn bị:** Client và SL thống nhất danh tính mô hình, định dạng tensor và checkpoint khởi tạo. SN theo dõi các nút còn kết nối qua thông báo định kỳ.
+2. **Mở vòng:** SWOP yêu cầu mở vòng trên SN với danh sách tham gia và phiên bản mô hình làm gốc.
+3. **Trao đổi:** Client huấn luyện cục bộ và gửi trọng số kèm số mẫu. Trong cấu hình mẫu, leader luân phiên theo thứ tự SL-A, SL-B. Leader dùng số mẫu để tổng hợp Weighted FedAvg khi đã có đủ cập nhật.
+4. **Đồng bộ:** Hai SL cung cấp cùng trọng số chung. Client kiểm tra và áp dụng mô hình. SN ghi nhận ACK của SL tại điểm đồng bộ. SWOP đối chiếu trạng thái và các biên nhận hoàn thành theo cấu hình trước khi tiến vòng.
+
+Checkpoint lưu trọng số, còn thông tin điều phối đang chạy nằm trong RAM. Khi dịch vụ mất phiên, kiểm tra danh tính phiên và trạng thái đã xác nhận trước khi sử dụng kết quả. Phiên cũ có thể phải kết thúc và job mới cần mã phiên và thư mục kết quả riêng. Xem [giao thức và định danh](PROTOCOL.md) và [cấu hình](CONFIGURATION.md).
