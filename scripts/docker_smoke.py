@@ -48,6 +48,8 @@ class Smoke:
                                     encoding="utf-8", errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             for suffix, data in (("stdout", exc.stdout), ("stderr", exc.stderr)):
+                if isinstance(data, str):
+                    data = data.encode("utf-8", errors="replace")
                 (self.logs / f"{label}.{suffix}").write_bytes(data or b"")
             self.write(f"logs/{label}.json", {"command": argv, "cwd": str(cwd), "exit_code": None,
                                               "timeout_seconds": timeout})
