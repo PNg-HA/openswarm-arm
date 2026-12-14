@@ -1,6 +1,6 @@
-# Giao thức một vòng huấn luyện
+# Giao thức một training round
 
-Các API dưới đây dùng trong mạng riêng của phiên huấn luyện. Khi đọc log, trước hết đối chiếu job và phiên dịch vụ, sau đó mới đối chiếu số vòng và phiên bản trọng số.
+Khi theo dõi một round, kiểm tra đúng job và SN epoch trước khi so sánh round ID, phiên bản model và checksum. Các giá trị này xác định cập nhật thuộc phiên nào và được tính từ trọng số gốc nào. Các API bên dưới dùng trong mạng riêng.
 
 | Khái niệm | Ý nghĩa |
 |---|---|
@@ -15,7 +15,7 @@ Các API dưới đây dùng trong mạng riêng của phiên huấn luyện. Kh
 | Completion receipt | Biên nhận hoàn thành từ client gửi cho bộ điều phối, gắn với vòng và trọng số đã áp dụng |
 | Barrier | Điểm đồng bộ do SN theo dõi. SWOP còn kiểm các biên nhận theo cấu hình trước khi tiến vòng |
 
-### Các điểm giao tiếp
+## API theo thành phần
 
 | Endpoint | Trách nhiệm |
 |---|---|
@@ -50,4 +50,4 @@ sequenceDiagram
     C->>N: Kiểm tra điểm đồng bộ
 ```
 
-Khi đọc IUTFW, chương trình kiểm metadata của mô hình, thứ tự tensor, kiểu, kích thước, phiên bản gốc, epoch, bên tạo và checksum. Cập nhật thiếu, cũ hoặc xung đột bị chặn. Gửi lại cùng nội dung có tính idempotent trong phạm vi đã kiểm chứng. Nếu một yêu cầu ghi trả lỗi khiến bạn chưa biết thay đổi đã được ghi nhận hay chưa, đối chiếu nhật ký và trạng thái phiên trước khi gửi lại. [Tích hợp mô hình](CLIENT_INTEGRATION.md)
+Khi đọc IUTFW, chương trình kiểm metadata của mô hình, thứ tự tensor, kiểu, kích thước, phiên bản gốc, epoch, bên tạo và checksum. Cập nhật thiếu, cũ hoặc xung đột bị chặn. Một số yêu cầu hỗ trợ idempotency, tức là gửi lại cùng nội dung theo quy tắc của endpoint vẫn giữ cùng kết quả. Nếu một yêu cầu ghi trả lỗi khiến bạn chưa biết thay đổi đã được ghi nhận hay chưa, đối chiếu nhật ký và trạng thái phiên trước khi gửi lại. [Tích hợp mô hình](CLIENT_INTEGRATION.md)

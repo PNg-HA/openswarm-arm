@@ -1,5 +1,7 @@
 # Triển khai trên hai máy Linux ARM64
 
+Dùng một mạng riêng chung cho hai máy. TinyRegressor có runbook trong repository này. CNN cần thêm adapter, dữ liệu và bộ cấu hình triển khai riêng.
+
 | Máy | Vai trò triển khai | Cổng riêng mặc định |
 |---|---|---|
 | A | SN, SWOP, SL-A, ML client A, dữ liệu A | SN 18000, SL-A 19001, SWOP 19200 |

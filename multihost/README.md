@@ -1,10 +1,6 @@
-# Triển khai một job trên hai host
+# Công cụ vận hành trên hai máy ARM64
 
-Thư mục này chứa cấu hình và công cụ cho hai Docker Engines Linux ARM64 độc lập.
-Đọc [multi-host.md](../docs/multi-host.md) trước khi chạy; kiểm tra host/mạng theo
-[phần preflight trong cùng hướng dẫn](../docs/multi-host.md#6-preflight-chỉ-đọc-và-kiểm-tra-mạng).
-Các lệnh không cần thư mục ứng dụng ngoài repo.
-Chưa có bằng chứng một job training chung chạy trên hai board vật lý.
+Thư mục này cung cấp cấu hình và lệnh vận hành cho hai Docker Engines Linux ARM64. Bắt đầu với [runbook TinyRegressor](../docs/multi-host.md), sau đó làm [preflight](../docs/multi-host.md#6-preflight-chỉ-đọc-và-kiểm-tra-mạng) trên từng máy.
 
 ## Vai trò và nhận dạng
 

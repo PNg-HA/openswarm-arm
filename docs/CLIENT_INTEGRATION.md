@@ -1,6 +1,6 @@
-# Tích hợp một mô hình vào OpenSwarm
+# Tích hợp model với OpenSwarm
 
-Trước hết, xác định mô hình có thể xuất và nạp cùng một tập tensor trên hai client hay không. Hai client phải dùng cùng kiến trúc, tên và thứ tự tensor, kích thước, kiểu dữ liệu và checkpoint khởi tạo. Với CNN NIDS, hai phía còn phải thống nhất cách tạo và chuẩn hóa tensor đầu vào. Runtime và adapter phải hiểu cùng định dạng IUTFW, các định danh vòng và quy tắc xác nhận.
+Bắt đầu bằng một checkpoint mà cả hai client đều nạp được. Hai client cần thống nhất kiến trúc model, tên, thứ tự, kích thước và kiểu dữ liệu của tensor trọng số. Với CNN NIDS, cả hai cũng phải tạo tensor đầu vào theo cùng quy tắc. Adapter và runtime cần dùng cùng định dạng IUTFW và tuân thủ [giao thức](PROTOCOL.md).
 
 ## Chu trình tích hợp
 
@@ -14,7 +14,7 @@ Trước hết, xác định mô hình có thể xuất và nạp cùng một t�
 | Xác nhận | Client xác nhận đã áp dụng và gửi biên nhận. Sau khi đối chiếu các xác nhận, bộ điều phối mới đánh dấu vòng hoàn thành |
 | Kiểm chứng | Lấy trọng số cục bộ và số mẫu để tính lại Weighted FedAvg. So sánh kết quả với checkpoint chung của cả hai phía |
 
-Chạy với môi trường đã xác minh trước khi đổi kiến trúc. Với mô hình khác, cần adapter tương thích, checkpoint khởi tạo mới và bài thử đối chiếu tensor/biên nhận. Hai ví dụ hiện có dùng TensorFlow.
+Hai ví dụ dưới đây dùng TensorFlow. Với model khác, xác minh adapter có thể nạp checkpoint chung, gửi đúng tensor và nhận đủ completion receipts trong một bài thử nhỏ.
 
 ## Hai ví dụ để học theo
 

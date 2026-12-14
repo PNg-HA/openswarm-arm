@@ -1,9 +1,6 @@
-# Dừng và gỡ deployment single-host hoặc multi-host
+# Dừng và gỡ một job OpenSwarm
 
-Tài liệu dành cho operator **chủ động kết thúc một job đã chọn**. Việc có tài
-liệu này không cho phép agent tự xóa Docker resources. Không áp dụng cho job cũ
-đang cần bảo toàn hoặc để xử lý lỗi preflight. Không gỡ Docker Engine, xóa images,
-reset bridge hoặc cleanup toàn cục.
+Xác định project, run ID và máy trước khi dừng job. Chọn thao tác dừng nếu muốn giữ dữ liệu để kiểm tra lại. Chỉ xóa tài nguyên đã xác định thuộc đúng job và đã sao lưu bằng chứng cần thiết.
 
 ## 1. Hiểu tác động trước khi chọn
 

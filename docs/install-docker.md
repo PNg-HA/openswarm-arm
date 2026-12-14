@@ -1,9 +1,6 @@
-# Cài Docker trên Raspberry Pi 5 và Orange Pi 5 Pro
+# Cài Docker trên Ubuntu ARM64
 
-Hướng dẫn cho **Ubuntu Server 64-bit** trên ARM64, gồm Ubuntu 22.04/24.04.
-Nếu board đã có Docker hoạt động, chỉ làm mục 1 và 4; **không cài lại hoặc nâng
-version khi đang có job chạy**. Các bước cài đặt dưới đây dành cho máy mới và do
-người quản trị chủ động thực hiện. Repository không tự cài Docker.
+Các bước dưới đây áp dụng cho Ubuntu Server 64-bit 22.04 hoặc 24.04 trên ARM64, gồm Raspberry Pi 5 và Orange Pi 5 Pro. Với máy đã có Docker, kiểm tra môi trường ở mục 1 và 4. Thực hiện cài đặt hoặc nâng cấp khi máy đã kết thúc các job đang chạy.
 
 ## 1. Kiểm tra trước khi cài
 

@@ -1,6 +1,6 @@
 # OpenSwarm Independent
 
-OpenSwarm giúp nhiều thiết bị cùng huấn luyện một mô hình khi mỗi thiết bị có dữ liệu riêng. Ví dụ, hai nút mạng IoT có thể học từ lưu lượng ở hai vị trí khác nhau. Mỗi nút xử lý dữ liệu tại chỗ và gửi trọng số mô hình đã cập nhật cùng số mẫu đã dùng. Thiết kế này giảm nhu cầu tập trung dữ liệu thô. Việc chia sẻ trọng số vẫn có thể làm lộ thông tin, nên hệ thống mẫu chạy trên mạng riêng giữa các nút được tin cậy.
+OpenSwarm cho phép nhiều thiết bị cùng huấn luyện một model từ dữ liệu lưu tại từng máy. Client gửi local weights và số mẫu đã dùng. Cách này giảm việc chuyển dữ liệu thô. Trọng số vẫn có thể tiết lộ thông tin, vì vậy cấu hình mẫu dùng mạng riêng giữa các máy được tin cậy.
 
 ## Các cách tổ chức huấn luyện
 
@@ -47,14 +47,14 @@ flowchart LR
 | ML client | Đọc dữ liệu tại chỗ, huấn luyện và áp dụng trọng số chung | SL của mình, bộ điều phối qua biên nhận |
 | User-TF | Cung cấp lớp tích hợp TensorFlow và trao đổi trọng số | ML client, SL |
 
-### Một vòng huấn luyện
+## Một round diễn ra thế nào?
 
 1. Hai client nạp cùng trọng số khởi tạo. SWOP bắt đầu vòng với danh sách nút tham gia và phiên bản mô hình gốc.
 2. Mỗi client huấn luyện trên dữ liệu cục bộ rồi gửi trọng số và số mẫu thực tế cho SL của mình.
 3. SL leader nhận đủ cập nhật, tính trọng số chung rồi phân phối cho SL còn lại. Trong cấu hình hai nút mẫu, SL-A dẫn vòng đầu, SL-B dẫn vòng sau.
 4. Hai client áp dụng trọng số chung. SWOP kiểm tra điểm đồng bộ và các biên nhận hoàn thành theo cấu hình trước khi mở vòng kế tiếp. Đây là bước riêng sau khi leader tính xong trọng số.
 
-### Weighted FedAvg
+## Weighted FedAvg
 
 Với trọng số mô hình cục bộ `wᵢ` và số mẫu đã huấn luyện `nᵢ`, leader tính từng phần tử của mô hình chung theo công thức `w = Σ(nᵢ × wᵢ) / Σnᵢ`. Ví dụ minh họa, nếu một tham số có giá trị 2 tại nút dùng 30 mẫu và 6 tại nút dùng 10 mẫu, kết quả là `(30 × 2 + 10 × 6) / 40 = 3`. Giá trị 2 và 6 là tham số mô hình. Số mẫu quyết định tỷ lệ đóng góp vào phép tính.
 
@@ -68,7 +68,7 @@ Với trọng số mô hình cục bộ `wᵢ` và số mẫu đã huấn luyệ
 | Chuẩn bị hai máy Linux ARM64 | [Triển khai hai máy](docs/ARM64_DEPLOYMENT.md) |
 | Kiểm tra một lần chạy hoặc xử lý lỗi | [Kiểm thử](docs/TESTING.md) · [Xử lý lỗi](docs/TROUBLESHOOTING.md) |
 
-Repository cung cấp [Docker Compose](compose.yaml), [cấu hình và công cụ xác minh](config/), [lệnh vận hành](scripts/), [công cụ triển khai hai máy](multihost/) và [kiểm thử](tests/). Tài liệu nằm trong [docs/](docs/). Các dịch vụ SN, SL, SWOP và User-TF chạy từ [OCI images đã ghim phiên bản](config/image-manifest.json) được cung cấp riêng. Phương án chạy trực tiếp qua Python cần SDK tương ứng. Phần CNN và xử lý dữ liệu nằm trong [NIDS ML Pipeline](https://github.com/TheAnh-05-UIT/nids-ml-pipeline).
+Repository chứa cấu hình triển khai, script vận hành và kiểm thử. SN, SL, SWOP và User-TF chạy từ [OCI images có digest cố định](config/image-manifest.json) được cung cấp riêng. Chạy trực tiếp qua Python cần SDK tương ứng. Đọc source CNN và pipeline xử lý dữ liệu trong [NIDS ML Pipeline](https://github.com/TheAnh-05-UIT/nids-ml-pipeline).
 
 ```text
 openswarm/

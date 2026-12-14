@@ -1,6 +1,6 @@
-# Kiểm tra một thay đổi
+# Kiểm thử OpenSwarm
 
-Từ root OpenSwarm dùng Python 3.11. Trên Windows, `BASH_BIN` có thể trỏ đến Git Bash nếu bài kiểm tra cần Bash. Kiểm tra cấu hình Compose cần CLI Docker Compose. Chạy demo container cần Docker Engine và quyền sử dụng OCI images đã ghim.
+Chạy từ thư mục gốc bằng Python 3.11. Trên Windows, đặt `BASH_BIN` trỏ đến Git Bash khi bài kiểm tra cần Bash. Kiểm tra cấu hình cần Docker Compose CLI. Bài thử container cần thêm Docker Engine và quyền truy cập OCI images đã ghim.
 
 ```bash
 python3 -B tests/check_repository.py

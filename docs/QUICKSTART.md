@@ -1,6 +1,6 @@
-# Chạy OpenSwarm lần đầu
+# Chạy thử OpenSwarm
 
-Bài thử dùng **TinyRegressor**, một mô hình hồi quy nhỏ với dữ liệu tổng hợp. Sau hai vòng, công cụ kiểm tra trọng số chung của hai client và tính lại Weighted FedAvg. Bạn cần Git, Python 3.11, Docker Engine chạy Linux containers và Docker Compose v2.24 trở lên. Cần quyền tải hoặc nạp sẵn [bốn OCI images ARM64 đúng phiên bản](../config/image-manifest.json). Chạy `docker version` phải thấy phần **Server**.
+Bài thử chạy hai round với **TinyRegressor**, một model hồi quy nhỏ dùng dữ liệu tổng hợp. Chuẩn bị Git, Python 3.11, Docker Engine chạy Linux containers và Docker Compose v2.24 trở lên. Kiểm tra `docker version` có phần **Server** và chuẩn bị quyền tải hoặc nạp sẵn [bốn OCI image ARM64 đã ghim digest](../config/image-manifest.json).
 
 ## Windows AMD64 với Docker Desktop
 
@@ -33,7 +33,7 @@ run_dir="$(cd .. && pwd)/smoke-output-$(python3.11 -c 'import uuid; print(uuid.u
 python3.11 -B scripts/docker_smoke.py --output "$run_dir" --pull-missing
 ```
 
-Nếu đã có checkout, vào root OpenSwarm và chạy từ dòng đặt đường dẫn kết quả. Cờ `--pull-missing` tải image còn thiếu theo digest đã ghim. Bỏ cờ khi images đã có và bạn muốn chạy ngoại tuyến. Launcher tạo project mới, khai báo cấu hình cần thiết, chờ dịch vụ sẵn sàng và chạy trong mạng Docker nội bộ.
+Nếu đã clone repository, mở thư mục gốc OpenSwarm và chạy từ dòng đặt đường dẫn kết quả. Cờ `--pull-missing` tải image còn thiếu theo digest đã ghim. Bỏ cờ khi images đã có và bạn muốn chạy ngoại tuyến. Launcher tạo project mới, khai báo cấu hình cần thiết, chờ dịch vụ sẵn sàng và chạy trong mạng Docker nội bộ.
 
 ## Kiểm tra kết quả và chạy lại
 

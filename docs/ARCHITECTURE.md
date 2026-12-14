@@ -1,6 +1,6 @@
 # Kiến trúc OpenSwarm
 
-OpenSwarm chia công việc thành ba phần. **SN và SWOP** quản lý phiên và vòng. **SL** trao đổi trọng số giữa các nút. **ML client** đọc dữ liệu và huấn luyện tại chỗ. Các dịch vụ giao tiếp qua API, còn lớp User-TF kết nối mô hình TensorFlow với quá trình trao đổi trọng số.
+OpenSwarm tách luồng điều phối khỏi luồng trao đổi trọng số. SN quản lý thành viên và session. SWOP theo dõi training round. SL leader tổng hợp trọng số. ML client huấn luyện tại chỗ và dùng User-TF để tích hợp TensorFlow với runtime.
 
 ```mermaid
 flowchart LR

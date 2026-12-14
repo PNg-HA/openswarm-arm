@@ -1,12 +1,8 @@
-# Triển khai single-host trên một board ARM64
+# Vận hành TinyRegressor trên một máy ARM64
 
-> Operator xác nhận native ARM64 single-host PASS riêng trên Raspberry Pi 5 và Orange Pi 5 Pro, gồm hai rounds và cả hai verifiers. Raw evidence còn cần lưu bổ sung theo mục 7 bên dưới. Đây không phải xác nhận training multi-host. Monitoring bị chặn phát hành riêng, không thay đổi trạng thái bốn image đã publish và được sử dụng thành công.
+Hướng dẫn chạy hai round TinyRegressor bằng Docker Compose. SN, SWOP, hai SL và hai client dùng một Docker Engine. Raspberry Pi 5 và Orange Pi 5 Pro là hai lựa chọn máy đích.
 
-Triển khai **OpenSwarm Independent** trên **Raspberry Pi 5** hoặc **Orange Pi 5 Pro** bằng Docker Compose, sử dụng các Docker image đã được build sẵn trên Docker Hub.
-
-Repository này dành cho người muốn **clone, cấu hình và chạy thử một phiên huấn luyện FedAvg gồm 2 rounds** mà không cần tự build image hoặc cài Python/TensorFlow trên máy host.
-
-> **Phạm vi hiện tại:** triển khai **single-host** — SN, hai SL, hai training clients và round controller cùng chạy trên **một** Raspberry Pi hoặc Orange Pi. Chạy repository trên hai thiết bị khác nhau sẽ tạo **hai phiên độc lập**, **không** tự động trở thành multi-host Swarm Learning. Đây là bản triển khai độc lập, không phải bản phân phối chính thức của HPE Swarm Learning.
+Dùng OCI images đã build sẵn để máy host chỉ cần Docker và Compose cho bước chạy dịch vụ. Theo ghi nhận vận hành trên từng loại board, TinyRegressor đã hoàn thành hai round và chạy hai verifier. Các lần chạy riêng đó có phạm vi một máy. Để hai máy cùng tham gia một job, dùng [hướng dẫn hai máy](multi-host.md).
 
 ## 1. Thành phần hệ thống
 

@@ -1,6 +1,6 @@
-# Cấu hình
+# Cấu hình OpenSwarm
 
-Launcher trong [Chạy nhanh](QUICKSTART.md) tự tạo cấu hình. Khi chạy từng bước theo [runbook một máy](single-host.md), sao chép [mẫu .env](../.env.example) thành `.env` tại root và dùng `RUN_ID` mới. Chỉ đặt `EXCLUSIVE_OWNER_ACK=true` khi một controller duy nhất có quyền mở vòng. Các giá trị trong bảng dành cho TinyRegressor.
+Launcher trong [Quickstart](QUICKSTART.md) tự tạo cấu hình. Nếu chạy theo [hướng dẫn một máy](single-host.md), sao chép [`.env.example`](../.env.example) thành `.env` ở thư mục gốc và đặt `RUN_ID` mới. `EXCLUSIVE_OWNER_ACK=true` xác nhận rằng chỉ một controller có quyền mở round. Bảng dưới đây áp dụng cho TinyRegressor.
 
 | Biến | Kiểu hoặc giá trị mẫu | Ý nghĩa |
 |---|---|---|

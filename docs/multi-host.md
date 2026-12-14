@@ -1,8 +1,6 @@
-# Triển khai một job chung trên hai host ARM64
+# Vận hành TinyRegressor trên hai máy ARM64
 
-Tài liệu dùng profile TinyRegressor trong `multihost/` với bốn OCI images tương ứng.
-Các bước yêu cầu quyền vận hành Docker trên hai host. Quy trình đã được kiểm tra
-offline. Để xác minh runtime trên thiết bị đích, chạy job và thu checkpoint cùng receipts.
+Hướng dẫn dùng profile TinyRegressor trong [`multihost/`](../multihost/) và bốn OCI images tương ứng. Cần quyền vận hành Docker trên cả hai máy. Quy trình cấu hình đã được kiểm tra offline. Khi chạy trên máy đích, dùng checkpoint và completion receipts để xác minh job.
 
 ## 1. Topology và điều kiện
 

@@ -1,6 +1,6 @@
-# Xử lý lỗi
+# Xử lý lỗi OpenSwarm
 
-Bắt đầu từ lệnh đầu tiên bị lỗi trong thư mục kết quả. File JSON trong `logs/` ghi lệnh, mã thoát và thời gian. Đọc cả `.stdout` và `.stderr` cùng tên để xác định bước gặp lỗi.
+Trong thư mục kết quả, tìm lệnh lỗi đầu tiên ở `logs/`. Tệp JSON ghi lệnh, exit code và thời gian. Mở `.stdout` và `.stderr` tương ứng để biết lỗi xảy ra ở bước nào.
 
 | Triệu chứng | Việc cần kiểm tra |
 |---|---|
