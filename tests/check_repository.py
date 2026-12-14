@@ -8,6 +8,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 def main():
+    """Check the tracked deployment contract, pinned bootstrap, and required repository files."""
     results = []
     def check(name, ok, detail=''):
         results.append({'check': name, 'status': 'PASS' if ok else 'FAIL', 'detail': detail})

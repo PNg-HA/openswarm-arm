@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 def read(*args):
+    """Collect read-only Docker inventory information for the requested snapshot."""
     return subprocess.check_output(['docker', *args], text=True, stderr=subprocess.PIPE).splitlines()
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
-﻿import json
+﻿"""Test the offline CNN Compose layout and isolation rules without starting services."""
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -6,6 +7,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 class NIDSLayoutTests(unittest.TestCase):
+    """Check service placement and mount boundaries in the rendered local CNN layout."""
     def test_render_isolates_datasets_and_replays(self):
         from nids_contract import render_layout, IMAGE_REPOSITORIES
         images={role:f'{repo}@sha256:'+str(i)*64 for i,(role,repo) in enumerate(IMAGE_REPOSITORIES.items())}

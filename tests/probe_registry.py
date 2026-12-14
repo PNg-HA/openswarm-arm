@@ -19,6 +19,7 @@ ACCEPT = ', '.join(['application/vnd.oci.image.index.v1+json',
     'application/vnd.docker.distribution.manifest.v2+json'])
 
 def probe(name):
+    """Request registry manifests and compare the platform evidence against the pinned image inventory."""
     repo = '24520115/independent-' + name
     result = {'image': repo + ':v0.1.0-arm64', 'status': 'NOT VERIFIED',
               'expected_config': 'sha256:' + EXPECTED[name]}

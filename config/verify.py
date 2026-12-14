@@ -1,24 +1,30 @@
-"""Đọc và xác minh bằng chứng của job trong image SWOP; không gọi Docker API."""
+"""Verify controller evidence and agreement between both client checkpoints after a run."""
 import hashlib
 import json
 from pathlib import Path
 import struct
 import urllib.request
 
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
 
+
 def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
+
 def bounded(path, limit):
+    """Read at most one byte beyond the evidence size limit to detect oversize files."""
     with Path(path).open('rb') as stream:
         raw = stream.read(limit + 1)
     require(len(raw) <= limit, 'Evidence exceeds size limit')
     return raw
 
+
 def inspect_journal(events, profile, bootstrap):
+    """Validate the recorded round sequence and completion receipts against the selected run."""
     require(0 < len(events) <= 20000, 'Missing/oversize journal')
     require([e['sequence'] for e in events] == list(range(len(events))), 'Journal sequence mismatch')
     require(not any(e['event'] in ('RUN_FAILED', 'CREATE_UNCERTAIN_OBSERVED') for e in events), 'Failed or ambiguous run')
@@ -38,6 +44,7 @@ def inspect_journal(events, profile, bootstrap):
     model = json.loads(bootstrap[12:12 + header_size])['model_identity']
     tensor = hashlib.sha256(bootstrap[12 + header_size:]).hexdigest()
     base = hashlib.sha256(bootstrap).hexdigest()
+
     for index, record in enumerate(completed):
         rid = index + 1
         creates = [e for e in events if e['event'] == 'ROUND_CREATED' and e['round_id'] == rid]
@@ -50,7 +57,8 @@ def inspect_journal(events, profile, bootstrap):
         rows = [e for e in events if e['event'] == 'CLIENT_COMPLETED' and e['receipt']['round_id'] == rid]
         require(len(rows) == len(peers) and sorted(e['receipt']['peer_id'] for e in rows) == peers, 'Missing/duplicate receipts')
         for event in rows:
-            receipt = event['receipt']; peer = receipt['peer_id']
+            receipt = event['receipt']
+            peer = receipt['peer_id']
             require(creates[0]['sequence'] < event['sequence'] < record['sequence'], 'Receipt outside round creation/completion')
             if epoch is None:
                 epoch = receipt['sn_instance_id']
@@ -62,8 +70,11 @@ def inspect_journal(events, profile, bootstrap):
                     and receipt['base_tensor_sha256'] == receipt['training_start_tensor_sha256'] == tensor
                     and receipt['global_tensor_sha256'] == record['client_tensor_sha256'], 'Receipt context/application/carry-over mismatch')
             receipts[(rid, peer)] = receipt
-        base = record['global_sha256']; tensor = record['client_tensor_sha256']
+        base = record['global_sha256']
+        tensor = record['client_tensor_sha256']
+
     return completed, receipts, epoch, model
+
 
 def get(url):
     # URL lấy từ profile đã kiểm tra; không nhận URL tùy ý từ dữ liệu bên ngoài.
@@ -72,7 +83,9 @@ def get(url):
     require(len(raw) <= 131072, 'HTTP response exceeds bound')
     return json.loads(raw)
 
+
 def main():
+    """Read the run journal and both checkpoints, then report the verification result."""
     from swop.controller_artifact import tensor_digest
     from swop.profile import load_profile, endpoint
     bundle = Path('/deployment/bundle')
@@ -82,6 +95,7 @@ def main():
     raw = bounded('/controller-data/rounds.jsonl', 16 * 1024 * 1024)
     events = [json.loads(line) for line in raw.splitlines()]
     records, receipts, epoch, model = inspect_journal(events, profile, bounded(bundle / 'assets/initial.iutfw', 65536))
+
     for suffix in ('a', 'b'):
         for rid in (1, 2):
             raw = bounded('/checkpoint-' + suffix + '/round-' + str(rid) + '.iutfw', 65536)
@@ -90,15 +104,18 @@ def main():
     sn = next(s for s in profile['services'] if s['role'] == 'sn')
     current = get(endpoint(sn, hosts) + '/v1/rounds/current')
     require(current['instance_id'] == epoch and current['round_id'] == 2 and current['status'] == 'synchronized', 'SN no longer matches completed run')
+
     for service in profile['services']:
         if service['role'] == 'sl':
             s = get(endpoint(service, hosts) + '/v1/ml/session')
             require(s['sn_instance_id'] == epoch and s['job_id'] == profile['job_id'] and s['model_id'] == model
                     and s['committed']['version'] == 2 and s['committed']['weights_sha256'] == records[-1]['global_sha256']
                     and s['round']['phase'] == 'completed' and s['round']['applied'] is True, 'SL commit mismatch')
+
     print(json.dumps({'status': 'PASS', 'scope': 'two rounds, four receipts, checkpoints, application/carry-over, current SN/SL',
                       'run_id': ready['run_id'], 'rounds': records, 'fedavg_arithmetic': 'Run verify-fedavg separately',
                       'native_arm64': 'Requires operator evidence of physical CPU/local Engine'}, indent=2))
+
 
 if __name__ == '__main__':
     main()

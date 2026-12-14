@@ -15,6 +15,7 @@ AVAILABLE = (importlib.util.find_spec('swop') is not None and importlib.util.fin
 
 @unittest.skipUnless(AVAILABLE, 'Existing SWOP/NumPy/Bash required; no installation or Docker fallback')
 class SingleHostRegression(unittest.TestCase):
+    """Run the single-host checks from an isolated copy to detect dependency leaks."""
     def test_accepted_offline_suite_in_relocated_copy(self):
         work = Path(os.environ.get('OPENSWARM_TEST_WORK', ROOT / 'tests/tmp')); work.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=work) as tmp:

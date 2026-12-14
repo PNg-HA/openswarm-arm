@@ -1,19 +1,19 @@
-"""Replay số học có giới hạn trong User-TF, sau khi hai client đã kết thúc.
-
-Huấn luyện lại từ cấu hình và global checkpoint đã lưu, rồi tính FedAvg độc lập
-bằng NumPy float64, có trọng số theo số mẫu. Không gọi hoặc sửa SN/SL, không
-upload mô hình, mở round hay ghi lại checkpoint. Replay vẫn có tính toán ML.
-"""
+"""Independently replay two synthetic training rounds against both saved client checkpoints."""
 import json
 from pathlib import Path
 
+
 def average(updates):
+    """Compute a sample-weighted mean per tensor using float64 accumulation and float32 output."""
     import numpy as np
     total = sum(samples for _, samples in updates)
+    # Accumulate in float64 and cast once per tensor to the exchange dtype.
     return tuple((sum(w[i].astype(np.float64) * n for w, n in updates) / total).astype(np.float32)
                  for i in range(len(updates[0][0])))
 
+
 def main():
+    """Regenerate each local update from its recorded base and compare the replay with both saved global checkpoints."""
     import numpy as np
     from user_tf.model import LocalTrainer, synthetic_data
     from user_tf.spec import ModelSpec
@@ -24,6 +24,7 @@ def main():
     bootstrap = deserialize((root / 'assets/initial.iutfw').read_bytes(), spec).weights
     clients = sorted((s for s in profile['services'] if s['role'] == 'user_tf'), key=lambda s: s['id'])
     records = []
+
     for rid in (1, 2):
         updates = []
         for suffix, service in zip(('a', 'b'), clients):
@@ -45,7 +46,9 @@ def main():
             if not np.isfinite(error) or error > 1e-6:
                 raise ValueError('Numeric replay differs: investigate inputs/kernels/version; max error=' + str(error))
             print(json.dumps({'round_id': rid, 'client': 'client-' + suffix, 'max_abs_fedavg_error': error, 'tolerance': 1e-6}))
+
     print(json.dumps({'status': 'PASS', 'scope': 'read-only independent numeric replay against BOTH global checkpoints in two rounds', 'training': records}))
+
 
 if __name__ == '__main__':
     main()

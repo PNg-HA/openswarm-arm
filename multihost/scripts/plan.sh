@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# In kế hoạch một stage trên đúng host, không tạo tài nguyên.
+# Print the command for one host-local startup stage without creating resources.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 exec "${PYTHON_BIN:-python3}" -B "$ROOT/operations.py" plan "$@"

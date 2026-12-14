@@ -23,6 +23,7 @@ def passing(host='rpi5'):
 
 
 class ReadinessTests(unittest.TestCase):
+    """Exercise host readiness verdicts without running the deployment."""
     def test_both_hosts_pass(self):
         for host in contract.ROLES:
             report = passing(host)
@@ -76,6 +77,7 @@ class ReadinessTests(unittest.TestCase):
 
 
 class LogSnapshotTests(unittest.TestCase):
+    """Exercise bounded, ownership-scoped log collection with a fake command runner."""
     def setUp(self):
         self.ctx = SimpleNamespace(host='rpi5', project='MOCK', env={}, env_path=Path('MOCK.env'),
                                    compose=contract.ROOT / 'compose.host-a.yaml')
@@ -136,6 +138,7 @@ class LogSnapshotTests(unittest.TestCase):
         self.runner.capture.assert_not_called()
 
     def test_foreign_ownership_blocks_logs(self):
+        """Reject log collection when the discovered resources fail the ownership check."""
         code, result = self.cli(ownership_error=True)
         self.assertEqual((code, result['status']), (2, 'FAIL'))
         self.runner.capture.assert_not_called()

@@ -28,7 +28,7 @@ def labels(ctx, role):
 
 
 class FakeRunner:
-    """Ghi thao tác giả trong bộ nhớ; không chuyển tiếp sang subprocess hoặc socket thật."""
+    """Supply fixed Docker observations and record requested mutations for assertions."""
     def __init__(self, ctx, model, approved=True):
         self.ctx, self.model, self.approved = ctx, model, approved
         self.items = {}; self.network = False; self.bad_network = False
@@ -92,6 +92,7 @@ class FakeRunner:
 
 @unittest.skipUnless(HAS_SWOP, 'Existing SWOP v2 required to create real 009B fixture imports')
 class OperationalTests(unittest.TestCase):
+    """Exercise staged startup, Compose validation, and ownership checks using local fixtures."""
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(dir=WORK); cls.base = Path(cls.tmp.name)
@@ -268,6 +269,7 @@ class OperationalTests(unittest.TestCase):
         self.assertFalse(self.runner.changes)
 
     def test_stop_only_owned_exact_ids_mock(self):
+        """Assert that shutdown targets the exact owned container IDs in the mock roster."""
         for role in contract.ROLES['rpi5']: self.runner.item(role)
         result = operations.stop(self.ctx, self.runner)
         self.assertEqual(len(result['stopped_ids']), 4)
@@ -305,6 +307,7 @@ class OperationalTests(unittest.TestCase):
         self.assertFalse(self.runner.changes)
 
     def test_clients_require_path_ack_and_fresh_shared_state(self):
+        """Reject client startup until the operator acknowledges container paths and shared state is fresh."""
         self.runner.item('sn'); self.runner.item('sl-a')
         with patch.object(contract, 'runtime_ownership'), self.assertRaises(ValueError): operations.start(self.ctx, self.runner, 'clients')
         self.assertFalse(self.runner.changes)

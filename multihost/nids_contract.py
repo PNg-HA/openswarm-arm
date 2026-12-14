@@ -1,4 +1,4 @@
-﻿"""Render the isolated local CNN profile. This command never launches services."""
+﻿"""Render a local two-client CNN profile and create the matching NIDS bootstrap inputs."""
 import argparse
 import hashlib
 import json
@@ -37,11 +37,13 @@ def write(path,data):
 
 
 def _bind(path,target,read_only=True):
+    """Build a bind mount that requires an existing source and declares whether the container may write it."""
     require(Path(path).is_absolute(),'LOCAL_MOUNT_ABSOLUTE_PATH')
     return dict(type='bind',source=str(path),target=target,read_only=read_only,bind={'create_host_path':False})
 
 
 def render_layout(mode,run_id,images,locations):
+    """Place the controller and two clients in the local fixture with explicit data and evidence mounts."""
     require(mode in ('iid','non-iid') and re.fullmatch('[a-f0-9]{32}',run_id),'NIDS_LAYOUT_ID')
     require(set(images)==set(IMAGE_REPOSITORIES) and all(
         re.fullmatch(re.escape(repo)+r'@sha256:[a-f0-9]{64}',images[role])
@@ -53,11 +55,13 @@ def render_layout(mode,run_id,images,locations):
     job_mount=_bind(job,'/job')
     inputs=[_bind(locations['pair'],'/input/pair')]
     sources=[]
+
     for digest,p in sorted(locations['datasets'].items()):
         require(re.fullmatch('[a-f0-9]{64}',digest),'DATASET_SOURCE_ID')
         path=f'/input/sources/{digest}'
         inputs.append(_bind(p,path))
         sources.extend(['--source',f'{digest}={path}'])
+
     env={'PYTHONPATH':'/app:/opt/nids/src','PYTHONDONTWRITEBYTECODE':'1','PYTHONUNBUFFERED':'1',
          'HOME':'/tmp','CUDA_VISIBLE_DEVICES':'-1','TF_ENABLE_ONEDNN_OPTS':'0','OMP_NUM_THREADS':'1',
          'TF_NUM_INTRAOP_THREADS':'1','TF_NUM_INTEROP_THREADS':'1'}
@@ -71,29 +75,33 @@ def render_layout(mode,run_id,images,locations):
                             'io.openswarm.role':name,'io.openswarm.host-group':group},
                     mem_limit='3g' if role=='user-tf' else '512m',cpus=2 if role=='user-tf' else 1,
                     logging={'driver':'json-file','options':{'max-size':'10m','max-file':'3'}})
-        if port is not None:result['expose']=[str(port)]
+        if port is not None:
+            result['expose']=[str(port)]
         return result
     entry=['python','-B','/opt/nids/scripts/run_batch_swarm.py']
     config=['--config','/job/job.json','--execute-approved']
     roles={'sn':service('sn','sn',['python','-B','-m','sn_mvp'],
                         ['--host','0.0.0.0','--port','8000','--peer-ttl','180'],[],8000)}
+
     for peer in ('sl-a','sl-b'):
         roles[peer]=service(peer,'sl',entry,['sl',*config,'--peer-id',peer,'--bind','0.0.0.0','--port','9000'],
                             [*app,job_mount],9000)
     roles['controller']=service('controller','swop',entry,
         ['controller',*config,'--bind','0.0.0.0','--port','9200','--output','/evidence/run'],
         [*app,job_mount,_bind(evidence/'controller','/evidence',False)],9200)
+
     for end in ('a','b'):
         role='client-'+end
         roles[role]=service(role,'user-tf',entry,
             ['client',*config,'--peer-id','sl-'+end,'--catalog',f'/input/pair/{mode}',
              '--workspace','/input','--output','/evidence/run','--skip-test','--threshold','0.5',*sources],
             [*app,job_mount,*inputs,_bind(evidence/role,'/evidence',False)])
+
     return dict(name=f'nids-p4-{mode}-{run_id[:12]}',services=roles,networks={'lab':{'internal':True}})
 
 
 def prepare(mode,workspace,nids_root,pair,initial,approved,images,output,nonce):
-    """Validate real evidence inputs and write a preview that can be rendered twice."""
+    """Bind the synthetic catalog and bootstrap weights to the generated CNN job and Compose layout."""
     from nids_ml.adapters.swarm.batch_data import CatalogTemplate,SUBSET_POLICY
     from nids_ml.adapters.swarm.batch_job import FORMAT as JOB_FORMAT, load_batch_job,pilot_catalog_binding
     from nids_ml.adapters.swarm.contract import read_artifact
@@ -110,6 +118,7 @@ def prepare(mode,workspace,nids_root,pair,initial,approved,images,output,nonce):
     raw=read_artifact(initial,template=spec)
     require(sha(raw)==approved['initial_payloads'][mode],'PILOT_APPROVED_INITIAL_PAYLOAD')
     datasets={}
+
     for key in sorted(reader.inputs):
         source=reader.dataset(key)
         require(file_sha256(source.directory/'manifest.json')==key,'PILOT_APPROVED_SOURCE')
@@ -129,6 +138,7 @@ def prepare(mode,workspace,nids_root,pair,initial,approved,images,output,nonce):
             'NONDETERMINISTIC_PROFILE')
     output.mkdir()
     (output/'bootstrap').mkdir()
+
     for name in ('controller','client-a','client-b'):
         (output/'evidence'/name).mkdir(parents=True)
     write(output/'compose.json',config)
@@ -144,6 +154,7 @@ def prepare(mode,workspace,nids_root,pair,initial,approved,images,output,nonce):
 
 
 def main(argv=None):
+    """Render the requested local CNN layout and emit a fail-closed status when its inputs are invalid."""
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('workspace','nids-root','pair','initial','approved','images','output'):
         parser.add_argument('--'+key,type=Path,required=True)
@@ -152,6 +163,7 @@ def main(argv=None):
     args=parser.parse_args(argv)
     sys.path.insert(0,str(args.nids_root.resolve()/'src'))
     from nids_ml.labeling.contracts import strict_json
+
     try:
         pins=strict_json(args.images.read_bytes())
         require(all(v['verified'] for v in pins.values()),'OCI_UNVERIFIED_ROLE')

@@ -14,6 +14,7 @@ import preflight
 
 
 class BoundedProcessTests(unittest.TestCase):
+    """Exercise capture budgets, subprocess timeouts, and cleanup of descendant processes."""
     def child(self, source, budget=1024, timeout=5):
         return collect([sys.executable, '-B', '-c', source], timeout=timeout, budget=budget)
 

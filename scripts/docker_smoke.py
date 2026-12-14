@@ -1,4 +1,4 @@
-﻿"""Run a pinned, isolated two-round Docker quickstart with synthetic inputs."""
+﻿"""Run the local TinyRegressor or CNN fixture with pinned Docker images and attached verification evidence."""
 import argparse
 import datetime
 import json
@@ -18,6 +18,7 @@ PEERS = ("sl-a", "sl-b")
 
 
 class Smoke:
+    """Manage one isolated Compose smoke run, recording commands, logs, and cleanup evidence."""
     def __init__(self, args):
         self.args = args
         self.output = args.output.resolve()
@@ -39,6 +40,7 @@ class Smoke:
         return path
 
     def run(self, label, argv, *, cwd=ROOT, timeout=90, check=True):
+        """Run one fixture command and record its output and exit status under the run directory."""
         argv = [str(arg) for arg in argv]
         started = time.monotonic()
         try:
@@ -65,6 +67,7 @@ class Smoke:
         return self.docker(label, *self.compose_args, *args, **kwargs)
 
     def preflight(self):
+        """Check Docker, the output location, and the exact images needed by the selected fixture."""
         context = self.docker("context", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").stdout.strip()
         endpoint = self.env.get("DOCKER_HOST") or context
         if not all(value.startswith(("unix://", "npipe:////./pipe/")) for value in (context, endpoint)):
@@ -103,6 +106,7 @@ class Smoke:
             self.pins[role] = image
 
     def standalone_config(self):
+        """Prepare the single-host TinyRegressor fixture configuration."""
         env_file = self.output / "job.env"
         env_file.write_text((ROOT / ".env.example").read_text(encoding="utf-8")
                             .replace("RUN_ID=\n", f"RUN_ID={self.run_id}\n")
@@ -116,6 +120,7 @@ class Smoke:
                              "-p", self.project, "-f", ROOT / "compose.yaml", "-f", overlay]
 
     def cnn_config(self):
+        """Create the synthetic NIDS dataset and matching CNN bootstrap and Compose inputs."""
         nids = self.args.nids_root.resolve()
         source = self.output / "nids"
         for part in ("src", "scripts", "examples", "tests"):
@@ -147,6 +152,7 @@ class Smoke:
                              "-p", self.project, "-f", compose]
 
     def verify_config(self):
+        """Render the fixture Compose model and check it before any service starts."""
         config = json.loads(self.compose("compose-config", "--profile", "tools", "config", "--format", "json").stdout)
         if any(spec.get("ports") or spec["image"] not in self.pins.values()
                for spec in config["services"].values()):
@@ -155,6 +161,7 @@ class Smoke:
             raise RuntimeError("Smoke profile requires an internal Docker network")
 
     def wait_for_exit(self, roles):
+        """Wait for the required containers to exit successfully within the fixture deadline."""
         deadline = time.monotonic() + 950
         while time.monotonic() < deadline:
             raw = self.compose("services-state", "ps", "--all", "--format", "json").stdout
@@ -173,6 +180,7 @@ class Smoke:
         raise RuntimeError("Timed out waiting for controller and clients")
 
     def execute(self):
+        """Run the configured smoke fixture and collect controller, client, and replay evidence."""
         up = ["up", "--detach", "--no-build", "--pull", "never", "--no-recreate"]
         if self.args.nids_root:
             self.compose("start-services", *up, "controller", timeout=240)
@@ -196,6 +204,7 @@ class Smoke:
                              "--pull", "never", verifier, timeout=240)
 
     def cleanup(self):
+        """Record deployment logs and stop the resources owned by this fixture project."""
         try:
             self.compose("service-logs", "--profile", "tools", "logs", "--no-color", check=False)
         finally:
@@ -212,6 +221,7 @@ def bind(source, target, read_only=True):
 
 
 def cnn_services(pins, source, job, dataset, runs):
+    """Describe local CNN services with explicit readiness dependencies and filesystem mounts."""
     def role(image, entry, command, mounts, prerequisites=()):
         result = dict(image=pins[image], platform="linux/arm64", user="65532:65532", init=True,
                       read_only=True, cap_drop=["ALL"], security_opt=["no-new-privileges:true"],
@@ -253,6 +263,7 @@ def cnn_services(pins, source, job, dataset, runs):
 
 
 def main():
+    """Select the fixture, run its configured services, and record the final result and cleanup."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="Fresh run directory")
     parser.add_argument("--nids-root", type=Path, help="NIDS checkout; omit for TinyRegressor")

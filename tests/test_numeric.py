@@ -1,4 +1,4 @@
-"""Kiểm tra số học bằng NumPy tùy chọn; không chạy TensorFlow, training hay mạng."""
+"""Check the independent NumPy aggregation arithmetic without a service or training run."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -7,6 +7,7 @@ HAS_NUMPY = importlib.util.find_spec('numpy') is not None
 
 @unittest.skipUnless(HAS_NUMPY, 'Existing NumPy needed for optional arithmetic checks')
 class NumericReplayMathTests(unittest.TestCase):
+    """Check sample weighting and output dtype across multiple tensor layouts."""
     @classmethod
     def setUpClass(cls):
         import numpy
@@ -15,6 +16,7 @@ class NumericReplayMathTests(unittest.TestCase):
         cls.module = importlib.util.module_from_spec(spec); spec.loader.exec_module(cls.module)
 
     def test_sample_weighted_arithmetic(self):
+        """Check that clients with unequal sample counts contribute proportionally and the output remains float32."""
         np = self.np
         result = self.module.average([((np.array([1., 4.], dtype=np.float32),), 1),
                                       ((np.array([3., 8.], dtype=np.float32),), 3)])
@@ -22,6 +24,7 @@ class NumericReplayMathTests(unittest.TestCase):
         self.assertEqual(result[0].dtype, np.float32)
 
     def test_multiple_shapes_and_unequal_counts(self):
+        """Apply the same sample proportions to both matrix and vector tensors."""
         np = self.np
         result = self.module.average([((np.ones((2, 2), np.float32), np.array([2.], np.float32)), 16),
                                       ((np.full((2, 2), 4., np.float32), np.array([5.], np.float32)), 32)])

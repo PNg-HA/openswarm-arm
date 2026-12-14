@@ -1,8 +1,4 @@
-"""Chạy tests multi-host và regression một host trên bản sao repo tự chứa.
-
-Không khởi động service. Docker thật chỉ được gọi để kiểm tra Compose config.
-Package SWOP tùy chọn dành cho máy phát triển, không phải phụ thuộc trên board.
-"""
+"""Run multi-host tests against an isolated repository copy and supplied SWOP source."""
 import argparse
 import io
 import json
@@ -18,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def worker(copy_root, source, evidence):
+    """Run the test suite in the relocated copy with the selected fixtures and prerequisites."""
     if source:
         sys.path.insert(0, str(source))
     stream = io.StringIO()
@@ -37,6 +34,7 @@ def worker(copy_root, source, evidence):
 
 
 def main():
+    """Prepare the isolated copy, run the worker, and report incomplete suites as failures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--swop-source', type=Path, help='Tùy chọn: thư mục package SWOP đã có trên máy phát triển; không tự cài')
     parser.add_argument('--bash', help='Đường dẫn Bash đã có sẵn; Windows nên dùng Git Bash')

@@ -35,6 +35,7 @@ HAS_SWOP = importlib.util.find_spec('swop') is not None
 BASH = os.environ.get('BASH_BIN') or shutil.which('bash')
 
 class ComposeTests(unittest.TestCase):
+    """Check the single-host service configuration and isolation contract."""
     def test_default_topology(self):
         active = {s for s, v in COMPOSE['services'].items() if 'profiles' not in v}
         self.assertEqual(active, {'bundle-init', 'sn', 'sl-a', 'sl-b', 'client-a', 'client-b', 'round-controller'})
@@ -119,6 +120,7 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(TEMPLATE['monitoring'], {'enabled': False})
 
 class ProfileTests(unittest.TestCase):
+    """Check bootstrap identity and profile validation without starting containers."""
     def test_bootstrap_identity(self):
         self.assertEqual(hashlib.sha256(ASSET).hexdigest(), init.ASSET_SHA)
     def test_valid_profile(self):
@@ -158,6 +160,7 @@ class ProfileTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_SWOP, 'SWOP package required only for optional generator contract checks')
 class InstalledSwopTests(unittest.TestCase):
+    """Exercise launcher generation through the installed SWOP SDK."""
     def test_profile_matches_accepted_schema(self):
         from swop.profile import validate
         validate(init.make_profile(TEMPLATE, ENV))
@@ -211,10 +214,12 @@ def fixture():
     return events, profile
 
 class EvidenceVerifierTests(unittest.TestCase):
+    """Verify that completion evidence satisfies round and receipt requirements."""
     def test_two_round_fixture(self):
         events, profile = fixture(); records, receipts, _, _ = verify.inspect_journal(events, profile, ASSET)
         self.assertEqual(len(records), 2); self.assertEqual(len(receipts), 4)
     def test_missing_receipt_rejected(self):
+        """Ensure a missing client receipt prevents successful verification of the completed run."""
         events, profile = fixture(); events[3]['event'] = 'REMOVED_RECEIPT'
         with self.assertRaises(ValueError): verify.inspect_journal(events, profile, ASSET)
     def test_wrong_samples_rejected(self):
@@ -235,6 +240,7 @@ class EvidenceVerifierTests(unittest.TestCase):
 
 @unittest.skipUnless(BASH, 'Bash not available')
 class ShellTests(unittest.TestCase):
+    """Check shell syntax and verify lifecycle commands against mocked Docker resources."""
     def test_syntax(self):
         for script in (ROOT / 'scripts').glob('*.sh'):
             result = subprocess.run([BASH, '-n', str(script)], capture_output=True, text=True)
@@ -309,6 +315,7 @@ exit 96
         proc, calls = self.scenario('start.sh', 'named-volume')
         self.assertNotEqual(proc.returncode, 0); self.assertNotIn(' pull', calls)
     def test_stop_refuses_foreign_ownership_mock(self):
+        """Ensure a foreign container in the candidate roster blocks all stop requests."""
         proc, calls = self.scenario('stop.sh', 'stop-foreign')
         self.assertNotEqual(proc.returncode, 0); self.assertNotIn('container stop', calls)
     def test_stop_only_exact_owned_id_mock(self):

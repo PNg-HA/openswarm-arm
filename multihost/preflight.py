@@ -1,4 +1,4 @@
-"""Kiểm tra host, Engine và mạng ở chế độ chỉ đọc, có timeout; không tạo container."""
+"""Inspect host, Engine, and private-network prerequisites with bounded read-only probes."""
 import http.client
 import json
 import platform
@@ -11,7 +11,8 @@ from bounded_process import Capture, DEFAULT_BUDGET, collect
 
 
 class CaptureError(bundle.BundleError):
-    """Giữ metadata lỗi nhưng không chèn raw logs, args hoặc secrets vào thông báo."""
+    """Report a failed command together with its bounded capture metadata."""
+
     def __init__(self, result, mutation=False):
         self.result = result  # Diagnostic bị giới hạn vẫn có sẵn cho caller tin cậy, không tự in.
         self.capture = result.metadata()
@@ -21,21 +22,24 @@ class CaptureError(bundle.BundleError):
 
 
 class Runner:
-    """Tách lệnh thật và HTTP khỏi logic kiểm tra để tests có thể dùng runner giả."""
+    """Separate read-only observations from explicitly approved Docker mutations."""
+
     def __init__(self, approved=False):
         self.approved = approved
 
     def read(self, args, ctx, timeout=10):
+        """Return output from a command whose bounded capture completed successfully."""
         result = self.capture(args, ctx, timeout)
         if result.returncode != 0 or not result.complete:
             raise CaptureError(result)
         return result.stdout.strip()
 
     def capture(self, args, ctx, timeout=10):
-        """Logs được nhận prefix + metadata; callers đọc cấu hình phải dùng read()."""
+        """Run a read-only subprocess with the deployment environment and an output budget."""
         return collect(args, timeout=timeout, env=contract.clean_environment(ctx), cwd=contract.ROOT)
 
     def change(self, args, ctx):
+        """Execute a Docker mutation only when this runner carries operator approval."""
         bundle.require(self.approved, 'Explicit operator execution approval is required')
         allowed = args[:3] == ['docker', 'container', 'stop'] or (args[:2] == ['docker', 'compose'] and 'up' in args)
         bundle.require(allowed, 'Unsupported mutation; cleanup/pull/restart/delete is not implemented')
@@ -50,9 +54,11 @@ class Runner:
         bundle.require(p.scheme == 'http' and p.path in ('', '/') and p.username is None and p.password is None,
                        'Only configured private HTTP endpoints may be probed')
         connection = http.client.HTTPConnection(p.hostname, p.port, timeout=timeout)
+
         try:
             connection.request('GET', path, headers={'Connection': 'close'})
-            response = connection.getresponse(); raw = response.read(131073)
+            response = connection.getresponse()
+            raw = response.read(131073)
             bundle.require(len(raw) <= 131072, 'Endpoint response too large')
             return response.status, bundle.strict_json(raw)
         finally:
@@ -60,7 +66,7 @@ class Runner:
 
 
 def readiness(report, host, probe_endpoints=False):
-    """Exit 0 chỉ khi các gate bắt buộc PASS; observation không cấp phép deploy."""
+    """Translate host observations into an exit status while preserving unverified checks."""
     required = {'bundle_host_identity', 'host_architecture', 'local_host_engine_compose',
                 'resource_ownership', 'private_interface', 'peer_route'}
     required.update('port_' + r for r in contract.ROLES[host] if not r.startswith('client-'))
@@ -84,7 +90,7 @@ def readiness(report, host, probe_endpoints=False):
 
 
 def local_engine(ctx, runner):
-    """Yêu cầu Unix socket local và host/Engine Linux ARM64, không fallback SSH."""
+    """Require the native local Linux ARM64 Engine and a supported Compose CLI."""
     endpoint = runner.read(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], ctx)
     effective = contract.os.environ.get('DOCKER_HOST', endpoint)
     bundle.require(endpoint.startswith('unix://') and effective.startswith('unix://'), 'Only local Unix Docker contexts are allowed')
@@ -98,15 +104,17 @@ def local_engine(ctx, runner):
 
 
 def owned(ctx, runner):
-    """Đọc labels, image, user và ports; từ chối nhắm vào tài nguyên khác job."""
+    """Discover deployment resources and verify their labels before the caller uses any of them."""
     ids = runner.read(['docker', 'container', 'ls', '--all', '--no-trunc', '--quiet', '--filter',
                        'label=com.docker.compose.project=' + ctx.project], ctx).splitlines()
     result = {}
     fmt = '{"id":{{json .Id}},"labels":{{json .Config.Labels}},"state":{{json .State}},"image":{{json .Config.Image}},"user":{{json .Config.User}},"ports":{{json .HostConfig.PortBindings}}}'
+
     for identifier in ids:
         bundle.require(re.fullmatch(r'[a-f0-9]{12,64}', identifier) is not None, 'Unexpected container ID')
         item = json.loads(runner.read(['docker', 'container', 'inspect', '--format', fmt, identifier], ctx))
-        labels = item['labels']; role = labels.get('com.docker.compose.service')
+        labels = item['labels']
+        role = labels.get('com.docker.compose.service')
         expected = {'com.docker.compose.project': ctx.project, 'io.openswarm.rebuild.project': 'osm009',
                     'io.openswarm.rebuild.owner': 'openswarm-multihost', 'io.openswarm.rebuild.run': ctx.env['RUN_ID'],
                     'io.openswarm.rebuild.host': ctx.host, 'io.openswarm.bundle': ctx.env['BUNDLE_ID'],
@@ -120,6 +128,7 @@ def owned(ctx, runner):
             [{'HostIp': ctx.env['HOST_A_IP' if ctx.host == 'rpi5' else 'HOST_B_IP'], 'HostPort': ctx.env[prefix + '_HOST_PORT']}]}
         bundle.require((item.get('ports') or {}) == expected_ports, 'Existing container published bindings mismatch')
         result[role] = item
+
     names = runner.read(['docker', 'network', 'ls', '--format', '{{json .Name}}'], ctx).splitlines()
     network = ctx.project + '_lab'
     exists = any(json.loads(line) == network for line in names)
@@ -133,6 +142,7 @@ def owned(ctx, runner):
 
 
 def endpoints(ctx):
+    """Probe application endpoints reachable from the host using bounded requests."""
     e = ctx.env
     return {'sn': 'http://' + e['HOST_A_IP'] + ':' + e['SN_HOST_PORT'],
             'sl-a': 'http://' + e['HOST_A_IP'] + ':' + e['SL_A_HOST_PORT'],
@@ -141,14 +151,17 @@ def endpoints(ctx):
 
 
 def observations(ctx, runner, probe_endpoints=False):
-    """Ghi từng check riêng; không biến host GET thành container-network PASS."""
+    """Collect host, resource, port, and optional endpoint evidence for the selected deployment."""
     checks = []
-    def add(name, status, detail): checks.append({'check': name, 'status': status, 'detail': detail})
+    def add(name, status, detail):
+        checks.append({'check': name, 'status': status, 'detail': detail})
     add('bundle_host_identity', 'PASS', {'host': ctx.host, 'run_id': ctx.env['RUN_ID'], 'bundle_id': ctx.env['BUNDLE_ID']})
     host_info = {'system': platform.system(), 'architecture': platform.machine()}
     add('host_architecture', 'PASS' if host_info['system'] == 'Linux' and host_info['architecture'] in ('aarch64', 'arm64') else 'FAIL', host_info)
+
     try:
-        info = local_engine(ctx, runner); add('local_host_engine_compose', 'PASS', info)
+        info = local_engine(ctx, runner)
+        add('local_host_engine_compose', 'PASS', info)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         add('local_host_engine_compose', 'FAIL', str(exc))
         # Không truy vấn container qua context SSH/TCP đã bị từ chối.
@@ -157,11 +170,15 @@ def observations(ctx, runner, probe_endpoints=False):
         add('container_network_paths', 'REQUIRES PHYSICAL TESTING', 'No container-path observation performed')
         add('native_multihost_training', 'REQUIRES PHYSICAL TESTING', 'No training is executed by preflight')
         return {'host': ctx.host, 'checks': checks, 'physical_connectivity': 'NOT VERIFIED', 'deployment_authorized': False}
-    own = {}; network_exists = False
+
+    own = {}
+    network_exists = False
     try:
-        own, network_exists = owned(ctx, runner); add('resource_ownership', 'PASS', {'services': sorted(own), 'network_exists': network_exists})
+        own, network_exists = owned(ctx, runner)
+        add('resource_ownership', 'PASS', {'services': sorted(own), 'network_exists': network_exists})
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         add('resource_ownership', 'FAIL', str(exc))
+
     local_ip = ctx.env['HOST_A_IP' if ctx.host == 'rpi5' else 'HOST_B_IP']
     peer_ip = ctx.env['HOST_B_IP' if ctx.host == 'rpi5' else 'HOST_A_IP']
     try:
@@ -178,9 +195,11 @@ def observations(ctx, runner, probe_endpoints=False):
         occupied = set()
         for line in listeners.splitlines():
             fields = line.split()
-            if len(fields) < 2: continue
+            if len(fields) < 2:
+                continue
             address, sep, port = fields[-2].rpartition(':')
-            if sep and port.isdigit() and address in (local_ip, '0.0.0.0', '*', '[::]', '::'): occupied.add(int(port))
+            if sep and port.isdigit() and address in (local_ip, '0.0.0.0', '*', '[::]', '::'):
+                occupied.add(int(port))
         # Port do Docker DNAT giữ có thể không xuất hiện như listener trong ss.
         ports = {'sn': int(ctx.env['SN_HOST_PORT']), 'sl-a': int(ctx.env['SL_A_HOST_PORT']),
                  'sl-b': int(ctx.env['SL_B_HOST_PORT']), 'round-controller': int(ctx.env['CONTROLLER_HOST_PORT'])}
@@ -194,9 +213,11 @@ def observations(ctx, runner, probe_endpoints=False):
                 if address in (local_ip, '0.0.0.0', '[::]'):
                     hits = {p for p in ports.values() if int(first) <= p <= int(last or first)}
                     occupied.update(hits)
-                    if not own_id: foreign_ports.update(hits)
+                    if not own_id:
+                        foreign_ports.update(hits)
         for role in contract.ROLES[ctx.host]:
-            if role.startswith('client-'): continue
+            if role.startswith('client-'):
+                continue
             used = ports[role] in occupied
             status = 'PASS' if ports[role] not in foreign_ports and (not used or role in own and own[role]['state'].get('Running')) else 'FAIL'
             add('port_' + role, status, {'port': ports[role], 'observation': 'CONFLICT' if status == 'FAIL' else 'RESERVED BY OWNED RUN' if used else 'AVAILABLE AT OBSERVATION'})
@@ -207,9 +228,12 @@ def observations(ctx, runner, probe_endpoints=False):
             try:
                 status, body = runner.get(url, '/v1/ml/session' if role.startswith('sl-') else '/health')
                 valid = status == 200
-                if role == 'sn': valid &= body.get('service') == 'independent-sn' and body.get('api_version') == '1'
-                elif role.startswith('sl-'): valid &= body.get('protocol_version') == 1 and body.get('job_id') == ctx.manifest['job_id'] and body.get('peer_id') == role
-                else: valid &= body.get('service') == 'swop-round-controller'
+                if role == 'sn':
+                    valid &= body.get('service') == 'independent-sn' and body.get('api_version') == '1'
+                elif role.startswith('sl-'):
+                    valid &= body.get('protocol_version') == 1 and body.get('job_id') == ctx.manifest['job_id'] and body.get('peer_id') == role
+                else:
+                    valid &= body.get('service') == 'swop-round-controller'
                 add('host_endpoint_' + role, 'PASS' if valid else 'FAIL', {'url': url, 'http_status': status, 'vantage': 'host only'})
             except (OSError, ValueError, http.client.HTTPException) as exc:
                 add('host_endpoint_' + role, 'NOT TESTED', {'url': url, 'reason': type(exc).__name__, 'note': 'May be expected before service startup; not readiness PASS'})
@@ -221,7 +245,7 @@ def observations(ctx, runner, probe_endpoints=False):
 
 
 def fresh_shared_state(ctx, runner, both_sl=True):
-    """Xác nhận SN mới, chưa có round và SL chung epoch/bootstrap trước training."""
+    """Check that SN and the required SL peers are ready in the current fresh session."""
     urls = endpoints(ctx)
     code, health = runner.get(urls['sn'], '/health')
     bundle.require(code == 200 and health.get('service') == 'independent-sn' and health.get('api_version') == '1'
@@ -229,12 +253,15 @@ def fresh_shared_state(ctx, runner, both_sl=True):
     epoch = health['instance_id']
     code, retained = runner.get(urls['sn'], '/v1/rounds/current')
     bundle.require(code == 404, 'A fresh SN without retained rounds is required; never reuse/resume an old job')
-    if not both_sl: return epoch
+    if not both_sl:
+        return epoch
+
     code, peers = runner.get(urls['sn'], '/v1/peers?alive_only=false')
     bundle.require(code == 200 and peers['instance_id'] == epoch and len(peers['peers']) == 2, 'Exactly two peers in the same SN epoch required')
     for peer in peers['peers']:
         role = peer['peer_id']
         bundle.require(role in ('sl-a', 'sl-b') and peer['alive'] is True and peer['endpoint'].rstrip('/') == urls[role], 'Peer identity/liveness/advertised URL mismatch')
+
     bundle.require({p['peer_id'] for p in peers['peers']} == {'sl-a', 'sl-b'}, 'Duplicate/missing peers')
     for role in ('sl-a', 'sl-b'):
         code, session = runner.get(urls[role], '/v1/ml/session')
@@ -243,4 +270,5 @@ def fresh_shared_state(ctx, runner, both_sl=True):
                        and session['participants'] == ['sl-a', 'sl-b'] and session['round'] is None
                        and session['committed']['version'] == 0
                        and session['committed']['weights_sha256'] == ctx.manifest['bootstrap_sha256'], 'Fresh SL/job/model/bootstrap mismatch')
+
     return epoch

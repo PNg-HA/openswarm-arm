@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Chạy verifier bằng image SWOP sau khi clients/controller đã hoàn tất.
+# Run the evidence verifier in the SWOP image after the clients and controller finish.
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 load_settings
 check_engine
 dc config --quiet
-# Giữ container xác minh làm bằng chứng; không dùng --rm hoặc tự dọn dữ liệu.
+# Retain the verifier container so its output remains available as evidence.
 dc --profile tools run --no-deps --pull never --name "$PROJECT-verification" verify

@@ -11,6 +11,7 @@ import runtime_contract as contract
 
 @unittest.skipUnless(HAS_SWOP, 'Existing SWOP v2 package required')
 class ImageInventoryTests(unittest.TestCase):
+    """Test image inventory validation and pinned bundle import with local fixtures."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=WORK)
         self.root = Path(self.tmp.name)
@@ -52,6 +53,7 @@ class ImageInventoryTests(unittest.TestCase):
         self.save()
         with self.assertRaises(ValueError): tool.validate_profile(self.profile)
     def test_digest_bundle_import_and_env_round_trip(self):
+        """Verify that a pinned image reference survives host import and environment generation."""
         self.sl(tool.SL_V11_PINNED)
         seal = tool.prepare(self.profile, self.root / 'bundle')
         verified = tool.verify(self.root / 'bundle', seal['bundle_id'])

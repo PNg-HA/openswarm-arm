@@ -39,6 +39,7 @@ def fixture():
 
 @unittest.skipUnless(HAS_SWOP, 'Existing SWOP v2 package required; no alternative schema is used')
 class OfflineTests(unittest.TestCase):
+    """Verify bundle sealing, adversarial artifact rejection, and independent host imports."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=WORK)
         self.root = Path(self.tmp.name)
@@ -224,6 +225,7 @@ class OfflineTests(unittest.TestCase):
         for doc in (a, b): self.assertTrue(all('build' not in s for s in doc['services'].values()))
 
     def test_host_import_separation_and_same_bundle(self):
+        """Verify that the two imports share a bundle identity and contain only their assigned payloads."""
         root, bundle_id = self.prepare()
         for host, own_client, other_client in [('rpi5', 'client-a', 'client-b'), ('opi5-pro', 'client-b', 'client-a')]:
             destination = self.root / host
@@ -244,6 +246,7 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(list(existing.iterdir()), [])
 
     def test_import_preserves_existing_checkpoint_data(self):
+        """Ensure import refuses to overwrite a destination that already holds checkpoint data."""
         root, bundle_id = self.prepare(); existing = self.root / 'old-job'; existing.mkdir()
         marker = existing / 'checkpoint.iutfw'; marker.write_bytes(b'KEEP EXACTLY')
         with self.assertRaises(ValueError): tool.import_host(root, 'rpi5', existing, bundle_id, ownership='defer')

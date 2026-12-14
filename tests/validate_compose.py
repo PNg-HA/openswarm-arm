@@ -11,6 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 def main():
+    """Render the expected valid and invalid Compose cases and optionally save their results as evidence."""
     environment = dict(line.split('=', 1) for line in (ROOT / '.env.example').read_text(encoding='utf-8').splitlines()
                        if line and not line.startswith('#'))
     environment.update(RUN_ID='20261101t120000z-1234abcd', EXCLUSIVE_OWNER_ACK='true')

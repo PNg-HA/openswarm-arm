@@ -1,10 +1,5 @@
-"""Đọc host import đã ghim bundle ID và được SWOP kiểm tra trước đó.
-
-Chỉ dùng thư viện chuẩn trên host; không sinh job thay thế hoặc cài SWOP lên board.
-Bước prepare/import trong tooling.py chịu trách nhiệm kiểm tra đầy đủ bằng SWOP.
-"""
+"""Revalidate a pinned host import immediately before local deployment operations."""
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import re
@@ -19,6 +14,7 @@ RUNTIME = {'rpi5': ('deployment/data/checkpoints/client-a', 'deployment/swop-out
 
 @dataclass
 class Context:
+    """Hold the verified host identity, canonical profile, imported layout, and literal environment for Compose."""
     host: str
     root: Path
     env_path: Path
@@ -38,7 +34,7 @@ class Context:
 
 
 def expected_env(profile, root, host, bundle_id):
-    """Suy ra env từ profile đã duyệt; không cho env ghi đè cấu hình canonical."""
+    """Derive the complete environment from the pinned profile so external values cannot override job identity or placement."""
     services = {s['id']: s for s in profile['services']}
     addresses = {h['id']: h['address'] for h in profile['hosts']}
     out = {'HOST_ID': host, 'RUN_ID': profile['deployment']['run_id'], 'BUNDLE_ID': bundle_id,
@@ -51,17 +47,21 @@ def expected_env(profile, root, host, bundle_id):
            'CONTROLLER_PORT': str(profile['orchestration']['port']),
            'CONTROLLER_HOST_PORT': str(profile['orchestration']['published_port']),
            'PEER_TTL': str(services['sn']['params'].get('peer_ttl', 120))}
+
     for key, sid in [('SN', 'sn'), ('SL_A', 'sl-a'), ('SL_B', 'sl-b'), ('CLIENT_A', 'client-a'), ('CLIENT_B', 'client-b')]:
-        role = services[sid]['role']; values = services[sid].get('resources', {})
+        role = services[sid]['role']
+        values = services[sid].get('resources', {})
         out[key + '_CPUS'] = str(values.get('cpus', 2))
         out[key + '_MEMORY'] = str(values.get('memory_mib', 2048 if role == 'user_tf' else 512)) + 'm'
+
     values = profile['orchestration']['resources']
-    out['CONTROLLER_CPUS'] = str(values['cpus']); out['CONTROLLER_MEMORY'] = str(values['memory_mib']) + 'm'
+    out['CONTROLLER_CPUS'] = str(values['cpus'])
+    out['CONTROLLER_MEMORY'] = str(values['memory_mib']) + 'm'
     return out
 
 
 def pinned_import(root, host, expected_id):
-    """Đối chiếu file cấu hình bất biến với manifest tin cậy, tách khỏi dữ liệu runtime."""
+    """Verify the selected host's artifact hashes, receipt, role placement, and allowed runtime paths against a pinned bundle ID."""
     bundle.require(host in bundle.HOSTS, 'Explicit host must be rpi5 or opi5-pro')
     root = bundle.checked_path(root)
     metadata = bundle.strict_json(bundle.read_file(root / 'bundle.json'))
@@ -73,11 +73,13 @@ def pinned_import(root, host, expected_id):
     bundle.require(manifest.get('contract') == bundle.CONTRACT and manifest.get('hosts') == list(bundle.HOSTS)
                    and manifest.get('controller_host') == 'rpi5', 'Wrong bundle contract/placement')
     expected = {}
+
     for entry in manifest['artifacts']:
         name = bundle.relative(entry['path'])
         bundle.require(name.startswith('payload/') and type(entry['size']) is int and 0 <= entry['size'] <= bundle.MAX_FILE,
                        'Invalid artifact inventory')
-        raw_name = name[len('payload/'):]; prefix = raw_name.split('/')[0]
+        raw_name = name[len('payload/'):]
+        prefix = raw_name.split('/')[0]
         if prefix == host:
             local = 'deployment/' + raw_name[len(host) + 1:]
         elif prefix not in bundle.HOSTS:
@@ -88,6 +90,7 @@ def pinned_import(root, host, expected_id):
         raw = bundle.read_file(root / local)
         bundle.require(len(raw) == entry['size'] and bundle.sha(raw) == entry['sha256'], 'Corrupt/missing artifact: ' + local)
         expected[local] = raw
+
     profile = bundle.strict_json(expected['canonical/profile.json'])
     bundle.require(bundle.sha(expected['canonical/profile.json']) == manifest['profile_sha256']
                    and bundle.sha(expected['canonical/assets/initial.iutfw']) == manifest['bootstrap_sha256'], 'Shared profile/bootstrap mismatch')
@@ -98,6 +101,7 @@ def pinned_import(root, host, expected_id):
     bundle.require(re.fullmatch(r'[0-9]{8}t[0-9]{6}z-[a-f0-9]{8}', manifest['run_id']) is not None, 'Invalid RUN_ID')
     hosts = {h['id']: h for h in profile['hosts']}
     limits = {h['host']: h for h in profile['deployment']['hosts']}
+
     for hid in bundle.HOSTS:
         bundle.private_ipv4(hosts[hid]['address'])
         bundle.require(hosts[hid]['address'] == limits[hid]['app_bind_ip'], 'Bind/advertised mismatch')
@@ -105,13 +109,17 @@ def pinned_import(root, host, expected_id):
     services = {s['id']: s for s in profile['services']}
     bundle.require(set(services) == set(bundle.PLACEMENT) and len(profile['services']) == 5, 'Invalid service roster')
     occupied = set()
+
     for sid, (role, hid) in bundle.PLACEMENT.items():
         s = services[sid]
         bundle.require((s['role'], s['host']) == (role, hid), 'Invalid service placement')
         if 'port' in s:
             bundle.require(type(s['port']) is int and 1024 <= s['port'] <= 65535 and
                            type(s['published_port']) is int and 1024 <= s['published_port'] <= 65535, 'Invalid application port')
-            key = (hid, s['published_port']); bundle.require(key not in occupied, 'Host port conflict'); occupied.add(key)
+            key = (hid, s['published_port'])
+            bundle.require(key not in occupied, 'Host port conflict')
+            occupied.add(key)
+
     control = profile['orchestration']
     bundle.require(control['enabled'] is True and control['host'] == 'rpi5'
                    and control['exclusive_owner_acknowledged'] is True, 'Controller placement/owner mismatch')
@@ -125,21 +133,24 @@ def pinned_import(root, host, expected_id):
     upstream = bundle.strict_json(expected['deployment/docker-compose.yaml'])
     app_roles = set(upstream['services']) - {'swop'}
     bundle.require(app_roles == set(ROLES[host]), 'Upstream service/controller mismatch')
+
     for sid in ROLES[host]:
         labels = upstream['services'][sid]['labels']
         bundle.require(labels['io.openswarm.rebuild.project'] == 'osm009'
                        and labels['io.openswarm.rebuild.owner'] == 'openswarm-multihost'
                        and labels['io.openswarm.rebuild.run'] == manifest['run_id']
                        and labels['io.openswarm.rebuild.host'] == host, 'Wrong upstream ownership labels')
-    # Chỉ cho phép dữ liệu runtime trong thư mục thuộc job; không đọc model
-    # để hiển thị trạng thái hoặc dừng job. Từ chối link và file đặc biệt.
+    # Admit mutable runtime files only under the owned job directories.
+    # Inspect entry types without opening checkpoints during status or stop operations.
     allowed = set(expected) | {'bundle.json', 'import.json'}
     count = 0
     def walk(directory):
         nonlocal count
         for path in directory.iterdir():
-            count += 1; bundle.require(count <= 512, 'Too many local entries')
-            name = bundle.relative(path.relative_to(root).as_posix()); info = path.lstat()
+            count += 1
+            bundle.require(count <= 512, 'Too many local entries')
+            name = bundle.relative(path.relative_to(root).as_posix())
+            info = path.lstat()
             bundle.require(not bundle.link_or_special(info), 'Unsafe local symlink/reparse point')
             if stat.S_ISDIR(info.st_mode):
                 bundle.require(name in bundle.parent_paths(allowed) | set(RUNTIME[host]) | bundle.parent_paths(RUNTIME[host]), 'Unexpected local directory')
@@ -149,15 +160,19 @@ def pinned_import(root, host, expected_id):
                 runtime = any(name.startswith(p + '/') for p in RUNTIME[host])
                 bundle.require(name in allowed or runtime, 'Unexpected local file')
     walk(root)
-    for name in RUNTIME[host]: bundle.require((root / name).is_dir(), 'Required local storage missing')
+
+    for name in RUNTIME[host]:
+        bundle.require((root / name).is_dir(), 'Required local storage missing')
     return root, profile, manifest, receipt, upstream
 
 
 def parse_env(path):
+    """Read unique literal settings without shell or Compose interpolation."""
     result = {}
     for line in bundle.read_file(path, 32768).decode('utf-8').splitlines():
-        if not line or line.startswith('#'): continue
-        # Ký tự @ phục vụ image tag@sha256; toàn bộ giá trị vẫn phải khớp canonical env.
+        if not line or line.startswith('#'):
+            continue
+        # Allow digest-pinned image references. The caller still compares values with the canonical profile.
         match = re.fullmatch(r'([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:@\\-]*)', line)
         bundle.require(match is not None and match[1] not in result, 'Use unique literal KEY=VALUE settings; no shell/Compose interpolation')
         result[match[1]] = match[2]
@@ -165,11 +180,12 @@ def parse_env(path):
 
 
 def configure(root, host, expected_id, output):
-    """Ghi file env mới ngoài job root; từ chối mọi file đích đã có."""
+    """Write a fresh environment file outside the immutable deployment directory."""
     root, profile, manifest, receipt, upstream = pinned_import(root, host, expected_id)
     values = expected_env(profile, root, host, expected_id)
     output = bundle.checked_path(output)
     bundle.require(output.parent.is_dir() and not output.exists() and not output.is_relative_to(root), 'Use a NEW env file outside immutable job storage')
+
     with output.open('x', encoding='utf-8', newline='\n') as stream:
         stream.write('# Sinh từ host import đã ghim bundle ID; không chứa secret.\n')
         stream.write(''.join(k + '=' + v + '\n' for k, v in values.items()))
@@ -177,9 +193,10 @@ def configure(root, host, expected_id, output):
 
 
 def load_context(host, env_path):
-    """Ràng buộc host, đường dẫn, RUN_ID và bundle trước mọi thao tác vận hành."""
+    """Bind the supplied host, bundle ID, and environment to a single verified local deployment."""
     bundle.require(host in bundle.HOSTS, 'Explicit host selection required')
-    env_path = bundle.checked_path(env_path); values = parse_env(env_path)
+    env_path = bundle.checked_path(env_path)
+    values = parse_env(env_path)
     bundle.require(all(values.get(k) for k in ('HOST_ID', 'RUN_ID', 'BUNDLE_ID', 'JOB_ROOT')), 'Missing required host/run/bundle/path input')
     bundle.require(values['HOST_ID'] == host, 'Wrong explicit host selector')
     root, profile, manifest, receipt, upstream = pinned_import(values['JOB_ROOT'], host, values['BUNDLE_ID'])
@@ -188,7 +205,7 @@ def load_context(host, env_path):
 
 
 def runtime_ownership(ctx):
-    """Chỉ chấp nhận import native đã kiểm tra UID/GID65532; không dùng staging."""
+    """Require a native import with enforced UID and GID ownership before startup."""
     own = ctx.receipt['ownership']
     bundle.require(os.name == 'posix' and own == {'policy': 'enforce', 'uid': 65532, 'gid': 65532, 'verified': True},
                    'Native enforced UID/GID import required; deferred staging cannot start')
@@ -197,12 +214,15 @@ def runtime_ownership(ctx):
 
 
 def compose_args(ctx, *arguments):
+    """Build a Compose command with explicit project, environment file, and topology selectors."""
     return ['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(ctx.env_path),
             '-p', ctx.project, '-f', str(ctx.compose), *arguments]
 
 
 def clean_environment(ctx):
+    """Remove inherited Compose and profile settings that could shadow the selected bundle's values."""
     result = os.environ.copy()
     for key in list(result):
-        if key in ctx.env or key.startswith('COMPOSE_'): result.pop(key, None)
+        if key in ctx.env or key.startswith('COMPOSE_'):
+            result.pop(key, None)
     return result

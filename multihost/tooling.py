@@ -1,9 +1,4 @@
-"""Chuẩn bị bundle SWOP v2 và import phần cấu hình dành riêng cho mỗi host.
-
-Dùng Python 3.11 và package SWOP có sẵn để kiểm tra schema, sinh cấu hình.
-Không gọi Docker, SSH, mạng hay subprocess; không sửa mã ứng dụng.
-Chỉ nhận bundle dạng thư mục, không giải nén ZIP/TAR.
-"""
+"""Validate, seal, verify, and import the two-host OpenSwarm deployment bundle."""
 import argparse
 from dataclasses import dataclass
 from datetime import datetime
@@ -40,6 +35,7 @@ CONTRACT = 'independent-multihost.bundle.v1'
 
 
 class BundleError(ValueError):
+    """Signal that an artifact or deployment setting violates the bundle contract."""
     pass
 
 
@@ -57,6 +53,7 @@ def sha(raw):
 
 
 def strict_json(raw):
+    """Parse JSON and reject duplicate object keys before validating the artifact schema."""
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -71,6 +68,7 @@ def strict_json(raw):
 
 
 def relative(value):
+    """Validate a portable relative artifact path before it is joined to a job directory."""
     require(isinstance(value, str) and 0 < len(value) <= 256, 'Invalid artifact path')
     require('\\' not in value and ':' not in value and not value.startswith('/'), 'Unsafe artifact path')
     parts = value.split('/')
@@ -86,10 +84,12 @@ def relative(value):
 
 
 def link_or_special(info):
+    """Identify unsafe link-like or special filesystem entries in a bundle tree."""
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0) & 0x400)
 
 
 def checked_path(value):
+    """Return an absolute path after rejecting traversal and link-like path components."""
     path = Path(value)
     require('..' not in path.parts, 'Filesystem traversal is unsupported')
     path = path.absolute()
@@ -103,6 +103,7 @@ def checked_path(value):
 
 
 def read_file(path, limit=MAX_FILE):
+    """Read a bounded regular file and check the opened descriptor's type and link count."""
     path = checked_path(path)
     info = path.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'Only independent regular files are supported')
@@ -118,7 +119,7 @@ def read_file(path, limit=MAX_FILE):
 
 
 def tree(root):
-    """Duyệt có giới hạn, từ chối symlink, junction và file đặc biệt."""
+    """Collect bounded artifact bytes and reject unexpected filesystem types."""
     root = checked_path(root)
     require(root.is_dir(), 'A directory bundle is required; ZIP/TAR/archive inputs are unsupported')
     files, directories = {}, set()
@@ -151,6 +152,7 @@ def parent_paths(files):
 
 
 def swop_api():
+    """Load the SDK functions used to validate and generate canonical deployment files."""
     try:
         from swop.profile import Profile, load_profile, image_reference
         from swop.generate import bundle
@@ -160,6 +162,7 @@ def swop_api():
 
 
 def private_ipv4(value):
+    """Validate an IPv4 address permitted by the private two-host topology."""
     try:
         address = ipaddress.IPv4Address(value)
     except (ValueError, TypeError) as exc:
@@ -168,6 +171,7 @@ def private_ipv4(value):
 
 
 def validate_profile(path):
+    """Check role placement, private addressing, resource limits, and bootstrap integrity before generation."""
     path = checked_path(path)
     data = strict_json(read_file(path, 256 * 1024))
     require(isinstance(data, dict) and data.get('schema_version') == 2, 'SWOP schema_version 2 is required')
@@ -221,6 +225,7 @@ def validate_profile(path):
 
 
 def reference_files(profile):
+    """Generate the canonical host payloads with the existing SWOP SDK."""
     _, _, _, generate = swop_api()
     files, documents = generate(profile)
     require(set(documents) == set(HOSTS), 'Generator host inventory mismatch')
@@ -236,6 +241,7 @@ def reference_files(profile):
 
 
 def manifest_for(profile, files):
+    """Describe the bundle contents with stable paths, sizes, and SHA-256 hashes."""
     data = profile.data
     n = struct.unpack('>I', profile.bootstrap[8:12])[0]
     model = strict_json(profile.bootstrap[12:12 + n])['model_identity']
@@ -248,11 +254,13 @@ def manifest_for(profile, files):
 
 
 def envelope(profile, files):
+    """Bind the bundle identifier to the canonical manifest bytes."""
     manifest = manifest_for(profile, files)
     return {'bundle_id': 'sha256:' + sha(encoded(manifest)), 'manifest': manifest}
 
 
 def fresh_root(path):
+    """Create a new artifact directory without replacing an existing deployment."""
     root = checked_path(path)
     require(not root.exists(), 'Destination already exists; never overwrite/reuse a job or checkpoint directory')
     require(root.parent.is_dir(), 'Destination parent must already exist')
@@ -261,6 +269,7 @@ def fresh_root(path):
 
 
 def write_files(root, files):
+    """Write the prepared bundle files beneath the selected output root."""
     for name, raw in sorted(files.items()):
         target = root / relative(name)
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -272,13 +281,14 @@ def write_files(root, files):
 
 @dataclass
 class Verified:
+    """Hold the canonical manifest and payload after bundle integrity checks succeed."""
     profile: object
     files: dict
     metadata: dict
 
 
 def prepare(profile_path, output):
-    """Sinh duy nhất một bundle mới; seal ghi cuối và xác minh lại toàn bộ."""
+    """Validate the profile, generate both host layouts, and seal the new bundle."""
     profile = validate_profile(profile_path)
     files = reference_files(profile)
     metadata = envelope(profile, files)
@@ -291,7 +301,7 @@ def prepare(profile_path, output):
 
 
 def verify(bundle_root, expected_id):
-    """Kiểm tra ID tin cậy, inventory, hash và output từ generator SWOP thực tế."""
+    """Verify a sealed bundle against its pinned identifier and regenerate the expected SDK outputs for comparison."""
     require(isinstance(expected_id, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', expected_id) is not None,
             'Trusted expected bundle ID is required')
     root = checked_path(bundle_root)
@@ -324,6 +334,7 @@ def verify(bundle_root, expected_id):
 
 
 def local_files(verified, host):
+    """Select the canonical files and payload assigned to a single host."""
     require(host in HOSTS, 'Unknown host selector')
     selected = {}
     for name, raw in verified.files.items():
@@ -336,6 +347,7 @@ def local_files(verified, host):
 
 
 def storage_for(host):
+    """List mutable runtime directories permitted for the selected host role."""
     require(host in HOSTS, 'Unknown host selector')
     paths = ['deployment/data/checkpoints/' + ('client-a' if host == 'rpi5' else 'client-b')]
     if host == 'rpi5':
@@ -344,6 +356,7 @@ def storage_for(host):
 
 
 def ownership_possible(policy):
+    """Check whether the current platform can enforce the required runtime ownership."""
     require(policy in ('enforce', 'defer'), 'Invalid ownership policy')
     if policy == 'enforce':
         require(os.name == 'posix' and (os.geteuid() == 0 or (os.geteuid(), os.getegid()) == (UID, GID)),
@@ -353,6 +366,7 @@ def ownership_possible(policy):
 def set_ownership(root, policy, files, storage):
     # Chỉ thao tác trong thư mục gốc mới được tạo độc quyền cho job.
     # Không sửa cây thư mục có sẵn hoặc chown đệ quy đường dẫn của operator.
+    """Apply or record the selected deployment ownership policy without changing the pinned payload."""
     directories = parent_paths(files) | set(storage) | parent_paths(storage)
     paths = [root] + [root / p for p in sorted(directories)] + [root / p for p in sorted(files)]
     for path in paths:
@@ -368,7 +382,7 @@ def set_ownership(root, policy, files, storage):
 
 
 def import_host(bundle_root, host, output, expected_id, ownership='enforce'):
-    """Tạo phần cấu hình/storage của đúng host trong thư mục đích chưa tồn tại."""
+    """Create a fresh host import from a verified bundle and record its ownership and identity."""
     verified = verify(bundle_root, expected_id)
     files = local_files(verified, host)
     storage = storage_for(host)
@@ -393,7 +407,7 @@ def import_host(bundle_root, host, output, expected_id, ownership='enforce'):
 
 
 def verify_local(local_root, host, expected_id):
-    """Chỉ xác minh import mới chưa có checkpoint; không dùng để resume job."""
+    """Verify that an imported host directory matches the pinned bundle and its receipt."""
     require(host in HOSTS, 'Unknown host selector')
     root = checked_path(local_root)
     files, directories = tree(root)
@@ -427,6 +441,7 @@ def verify_local(local_root, host, expected_id):
 
 
 def main(argv=None):
+    """Dispatch the offline bundle commands and return a machine-readable rejection on invalid inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('validate', 'prepare'):

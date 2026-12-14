@@ -1,5 +1,5 @@
 name: osm009-${RUN_ID:?set RUN_ID}-rpi5
-# Host A: SN, SL-A, Client-A và một controller; chỉ bind private host IP.
+# Host A runs SN, SL-A, Client A, and SWOP. Published services bind to the host's private address.
 
 x-labels: &labels
   io.openswarm.rebuild.project: osm009
@@ -14,7 +14,7 @@ x-python: &python
   PYTHONUNBUFFERED: "1"
   HOME: /tmp
 
-# App chạy non-root, rootfs chỉ đọc; /tmp là vùng ghi tạm có giới hạn.
+# Run as non-root with a read-only root filesystem. Use a bounded tmpfs for temporary writes.
 x-runtime: &runtime
   platform: linux/arm64
   user: "65532:65532"
@@ -25,7 +25,7 @@ x-runtime: &runtime
   networks: [lab]
   pids_limit: 256
   stop_grace_period: 30s
-  # Chỉ áp dụng khi tạo container mới; không tự đổi logging của job đang chạy.
+  # These logging limits apply when Compose creates a container.
   logging:
     driver: json-file
     options:
@@ -182,7 +182,7 @@ services:
         target: /output
         bind: {create_host_path: false}
 
-# Bridge riêng mỗi Engine, có egress; không tạo overlay giữa hai host.
+# Each Docker Engine has its own egress-capable bridge. Peers connect through private host addresses.
 networks:
   lab:
     driver: bridge

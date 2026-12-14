@@ -1,8 +1,4 @@
-"""Thu stdout/stderr theo byte budget chung; không dùng communicate/capture_output.
-
-Chỉ quản lý cây tiến trình CLI do chính lời gọi tạo, không quản lý containers.
-Linux dùng process group riêng; Windows dùng Job Object kill-on-close.
-"""
+"""Capture subprocess output with a shared byte budget and a deadline for the process tree."""
 from dataclasses import dataclass
 import math
 import os
@@ -17,6 +13,7 @@ CHUNK_SIZE = 4096
 
 @dataclass
 class Capture:
+    """Store retained output, process status, and the information needed to detect an incomplete capture."""
     stdout: str
     stderr: str
     returncode: int
@@ -39,7 +36,8 @@ class Capture:
 
 
 class _WindowsJob:
-    """Không cho tiến trình con sống tiếp sau khi collector đóng job của mình."""
+    """Bind a Windows subprocess tree to a job object so cleanup covers descendants."""
+
     def __init__(self):
         import ctypes
         from ctypes import wintypes as w
@@ -69,6 +67,7 @@ class _WindowsJob:
         self.handle = self.api.CreateJobObjectW(None, None)
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
+
         limits = Extended()
         limits.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not self.api.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
@@ -77,26 +76,24 @@ class _WindowsJob:
             raise error
 
     def assign(self, process):
+        """Attach the child process to the job before servicing its output pipes."""
         if not self.api.AssignProcessToJobObject(self.handle, int(process._handle)):
             raise self.ctypes.WinError(self.ctypes.get_last_error())
 
     def close(self):
+        """Close the job handle and release its process-tree cleanup resource."""
         if self.handle:
             self.api.CloseHandle(self.handle)
             self.handle = None
 
 
 def collect(args, *, timeout, cwd=None, env=None, budget=DEFAULT_BUDGET):
-    """Giữ tối đa budget byte raw cho CẢ HAI pipe; phần vượt làm evidence incomplete.
-
-Mỗi reader giữ thêm tối đa một chunk 4096 byte. Buffer bytearray tránh danh sách
-vô hạn khi child ghi từng byte. Decode UTF-8 sau khi thu, có báo replacement.
-observed_bytes chỉ là số byte đã đọc, không phải tổng output child định phát.
-"""
+    """Capture bounded stdout and stderr and terminate the process tree when the deadline or byte budget is exceeded."""
     if type(budget) is not int or not 1 <= budget <= 16 * DEFAULT_BUDGET:
         raise ValueError('Byte budget must be 1..16777216')
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError('A finite positive process timeout is required')
+
     started = time.monotonic()
     job = _WindowsJob() if os.name == 'nt' else None
     process = None
@@ -120,6 +117,7 @@ observed_bytes chỉ là số byte đã đọc, không phải tổng output chil
             process.kill()
 
     def reader(index, stream):
+        """Read one pipe concurrently while charging its bytes to the shared capture budget."""
         try:
             while True:
                 chunk = os.read(stream.fileno(), CHUNK_SIZE)
@@ -180,5 +178,6 @@ observed_bytes chỉ là số byte đã đọc, không phải tổng output chil
         except UnicodeDecodeError:
             decoded.append(raw.decode('utf-8', errors='replace'))
             replaced = True
+
     return Capture(*decoded, process.returncode, state['retained'], state['observed'], budget,
                    state['truncated'], timed_out, replaced, state['read_error'])
