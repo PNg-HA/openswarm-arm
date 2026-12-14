@@ -52,13 +52,11 @@ dist/
 *.tar.gz
 *.tgz
 *.zip
-*.iutfw
-!/config/assets/initial.iutfw
-!/multihost/assets/initial.iutfw
 
 work/
 /audit-reports/
 tests/evidence/
 multihost/evidence*/
 
-# Giữ hai bootstrap trong config/assets/ và multihost/assets/ để clone xong có thể dùng.
+# Lưu IUTFW phát sinh trong work/, checkpoints/ hoặc thư mục kết quả ngoài repo.
+# Các bootstrap trong config/assets/ và multihost/assets/ là đầu vào được theo dõi.
