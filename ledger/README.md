@@ -131,6 +131,25 @@ ledger/scripts/train.sh ledger-local/a t1 & ledger/scripts/train.sh ledger-local
 
 ## Kết quả đã chạy
 
+### Hai Orange Pi thật (2026-12-22)
+
+`oran51` (Ubuntu 22.04) và `oran52` (Ubuntu 24.04), arm64, 8 nhân, 16 GB, cùng LAN `192.168.50.0/24`, image v0.2.2, chuỗi mới tạo bằng `new_chain.py`:
+
+| Bước | Thời gian |
+|---|---|
+| `up.sh` chạy song song trên 2 board: geth peer, ra block, sentinel deploy contract, cả 2 SN trả lời qua mTLS | 57 s |
+| `train.sh` chạy song song, ví dụ digits, `ROUNDS=30`, `SYNC_EVERY=5`, 6 lần merge | 100 s (ML 91 s) |
+
+| | oran51 (chủ yếu chữ số 0–4) | oran52 (chủ yếu chữ số 5–9) |
+|---|---|---|
+| Chỉ cục bộ, chữ số 0–4 | 0.982 | 0.649 |
+| Chỉ cục bộ, chữ số 5–9 | 0.572 | 0.967 |
+| Sau swarm, tất cả chữ số | 0.900 | 0.900 |
+| `coef_checksum` | -9.91363234 | -9.91363234 |
+
+Log SL mỗi board có 0 request `http://`, khoảng 200 request `https://` tới SN của chính nó (cổng 30304) và tới SL của board kia (cổng 30305). Từ oran52, SN của oran51 từ chối client không có chứng chỉ (curl exit 56) và HTTP thường (curl exit 52).
+
+### Giả lập QEMU
 2 nút `linux/arm64` trên một máy, giả lập bằng QEMU (WSL2, x86-64), image v0.2.2, ví dụ digits với `ROUNDS=30`, `SYNC_EVERY=5`, merge `mean`:
 
 | | Nút 0 (chủ yếu chữ số 0–4) | Nút 1 (chủ yếu chữ số 5–9) |
