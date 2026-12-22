@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-checks:
+    # Offline checks only: no images are pulled and no containers are started.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Repository checks
+        run: python3 -B tests/check_repository.py
+        env:
+          OPENSWARM_TEST_EVIDENCE: ${{ runner.temp }}/evidence
+      - name: Compose validation (docker compose config only)
+        run: python3 -B tests/validate_compose.py
+      - name: Unit tests
+        run: python3 -B -m unittest discover -s tests -v
+        env:
+          OPENSWARM_TEST_EVIDENCE: ${{ runner.temp }}/evidence
+      - name: Multi-host offline tests
+        run: python3 -B multihost/tests/run_offline.py
