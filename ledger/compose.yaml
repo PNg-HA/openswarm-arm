@@ -52,7 +52,7 @@ services:
       - --http
       - --http.addr=127.0.0.1
       - --http.port=${RPC_PORT:?}
-      - --http.api=eth,net,web3,clique,miner
+      - --http.api=eth,net,web3,clique,miner,admin
       - --http.vhosts=localhost,127.0.0.1
       # geth luôn mở Engine API; Clique không dùng tới, nhưng cổng phải riêng
       # cho từng nút và chỉ nghe loopback.
@@ -81,16 +81,29 @@ services:
     environment:
       RPC: http://127.0.0.1:${RPC_PORT:?}
       NEED: ${N_NODES:?}
+      IDX: ${NODE_INDEX:?}
       HOME: /tmp
+    # Chỉ nút 0 ký block 1. Nút khác chờ tới khi đã nhận block 1 từ nút 0,
+    # nếu không hai nút cùng ký một block 1 riêng và kẹt ở "signed recently".
     entrypoint: ["sh", "-c"]
     command:
       - |
         need=$$(( NEED / 2 ))
-        echo "miner-gate: start mining once peers >= $$need"
+        if [ "$$IDX" = "0" ]; then minblk=0; else minblk=1; fi
+        echo "miner-gate: start mining once peers >= $$need and head >= $$minblk"
+        stuck=0
         while true; do
-          geth attach --exec "net.peerCount >= $$need && !eth.mining ? (miner.start(), 'started') : (eth.mining ? 'mining' : 'waiting, peers=' + net.peerCount)" "$$RPC" 2>/dev/null \
-            | grep -v -E '^"?mining"?$$' || true
-          sleep 10
+          r=$$(geth attach --exec "net.peerCount >= $$need && eth.blockNumber >= $$minblk && !eth.mining ? (miner.start(), 'started') : (eth.mining ? 'mining' : 'waiting peers=' + net.peerCount + ' head=' + eth.blockNumber)" "$$RPC" 2>/dev/null)
+          case "$$r" in *mining*) ;; *) echo "$$r";; esac
+          # A peer that shook hands while the other node was still at genesis
+          # never syncs block 1 on its own. Re-dial so the new handshake
+          # carries the peer's current chain.
+          case "$$r" in *"head=0"*) stuck=$$((stuck + 1));; *) stuck=0;; esac
+          if [ "$$IDX" != "0" ] && [ "$$stuck" -ge 2 ]; then
+            geth attach --exec "admin.peers.forEach(function(p){admin.removePeer(p.enode); admin.addPeer(p.enode)}); 'redialed'" "$$RPC" 2>/dev/null
+            stuck=0
+          fi
+          sleep 5
         done
 
   sn:

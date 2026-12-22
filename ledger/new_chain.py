@@ -23,6 +23,7 @@ import argparse
 import ipaddress
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -127,7 +128,12 @@ def read_env(path: Path) -> dict:
 def geth_account_new(geth_image: str, geth_dir: Path) -> str:
     """Tạo tài khoản signer bằng chính image geth của mạng; trả về địa chỉ."""
     user = [] if not hasattr(os, "getuid") else ["--user", f"{os.getuid()}:{os.getgid()}"]
-    cmd = ["docker", "run", "--rm", "--network", "none", *user,
+    # Ask for the host's own platform: a locally cached image of another
+    # architecture (e.g. after an emulated test run) would otherwise be reused.
+    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(
+        platform.machine().lower())
+    plat = ["--platform", f"linux/{arch}"] if arch else []
+    cmd = ["docker", "run", "--rm", "--network", "none", *user, *plat,
            "-v", f"{geth_dir.resolve()}:/g", geth_image,
            "account", "new", "--datadir", "/g/data", "--password", "/g/password.txt"]
     out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
