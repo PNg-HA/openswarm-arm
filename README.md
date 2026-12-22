@@ -49,7 +49,7 @@ flowchart LR
 
 ## Một round diễn ra thế nào?
 
-1. Hai client nạp cùng trọng số khởi tạo. SWOP bắt đầu vòng với danh sách nút tham gia và phiên bản mô hình gốc.
+1. Hai client nạp cùng trọng số khởi tạo. SWOP kiểm tra mỗi SL đang giữ đúng phiên bản và checksum mô hình gốc, rồi yêu cầu SN mở vòng với danh sách nút tham gia.
 2. Mỗi client huấn luyện trên dữ liệu cục bộ rồi gửi trọng số và số mẫu thực tế cho SL của mình.
 3. SL leader nhận đủ cập nhật, tính trọng số chung rồi phân phối cho SL còn lại. Trong cấu hình hai nút mẫu, SL-A dẫn vòng đầu, SL-B dẫn vòng sau.
 4. Hai client áp dụng trọng số chung. SWOP kiểm tra điểm đồng bộ và các biên nhận hoàn thành theo cấu hình trước khi mở vòng kế tiếp. Đây là bước riêng sau khi leader tính xong trọng số.

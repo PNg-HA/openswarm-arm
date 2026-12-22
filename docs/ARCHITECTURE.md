@@ -21,7 +21,7 @@ Mỗi client có SL của mình và chỉ đọc dữ liệu đã phân bổ cho
 ## Từ trọng số khởi tạo đến vòng kế tiếp
 
 1. **Chuẩn bị:** Client và SL thống nhất danh tính mô hình, định dạng tensor và checkpoint khởi tạo. SN theo dõi các nút còn kết nối qua thông báo định kỳ.
-2. **Mở vòng:** SWOP yêu cầu mở vòng trên SN với danh sách tham gia và phiên bản mô hình làm gốc.
+2. **Mở vòng:** SWOP yêu cầu SN mở vòng với danh sách nút tham gia. SN chỉ nhận danh sách này (`participants`). Phiên bản và checksum của mô hình gốc do từng SL giữ trong session và SWOP đối chiếu qua `GET /v1/ml/session` trước khi mở vòng.
 3. **Trao đổi:** Client huấn luyện cục bộ và gửi trọng số kèm số mẫu. Trong cấu hình mẫu, leader luân phiên theo thứ tự SL-A, SL-B. Leader dùng số mẫu để tổng hợp Weighted FedAvg khi đã có đủ cập nhật.
 4. **Đồng bộ:** Hai SL cung cấp cùng trọng số chung. Client kiểm tra và áp dụng mô hình. SN ghi nhận ACK của SL tại điểm đồng bộ. SWOP đối chiếu trạng thái và các biên nhận hoàn thành theo cấu hình trước khi tiến vòng.
 
