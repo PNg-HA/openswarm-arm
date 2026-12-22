@@ -81,14 +81,18 @@ services:
     environment:
       RPC: http://127.0.0.1:${RPC_PORT:?}
       NEED: ${N_NODES:?}
+      IDX: ${NODE_INDEX:?}
       HOME: /tmp
+    # Chỉ nút 0 ký block 1. Nút khác chờ tới khi đã nhận block 1 từ nút 0,
+    # nếu không hai nút cùng ký một block 1 riêng và kẹt ở "signed recently".
     entrypoint: ["sh", "-c"]
     command:
       - |
         need=$$(( NEED / 2 ))
-        echo "miner-gate: start mining once peers >= $$need"
+        if [ "$$IDX" = "0" ]; then minblk=0; else minblk=1; fi
+        echo "miner-gate: start mining once peers >= $$need and head >= $$minblk"
         while true; do
-          geth attach --exec "net.peerCount >= $$need && !eth.mining ? (miner.start(), 'started') : (eth.mining ? 'mining' : 'waiting, peers=' + net.peerCount)" "$$RPC" 2>/dev/null \
+          geth attach --exec "net.peerCount >= $$need && eth.blockNumber >= $$minblk && !eth.mining ? (miner.start(), 'started') : (eth.mining ? 'mining' : 'waiting, peers=' + net.peerCount + ' head=' + eth.blockNumber)" "$$RPC" 2>/dev/null \
             | grep -v -E '^"?mining"?$$' || true
           sleep 10
         done

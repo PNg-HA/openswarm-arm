@@ -115,6 +115,9 @@ class ComposeContract(unittest.TestCase):
         geth = text.split("\n  geth:\n", 1)[1].split("\n  miner-gate:\n", 1)[0]
         self.assertNotIn("- --mine\n", geth)
         self.assertIn("miner.start()", text)
+        # only node 0 may seal block 1; others wait to receive it
+        self.assertIn('if [ "$$IDX" = "0" ]; then minblk=0; else minblk=1; fi', text)
+        self.assertIn("eth.blockNumber >= $$minblk", text)
 
     def test_hardening_applies_to_every_service(self):
         text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
