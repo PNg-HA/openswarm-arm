@@ -3,6 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Variables a caller may set on the command line. They win over node.env, which only supplies defaults.
+OVERRIDABLE_VARS=(USER_IMAGE MERGE ROUNDS SYNC_EVERY MIN_PEERS JOB_CONTEXT JOB_DIR)
+for _v in "${OVERRIDABLE_VARS[@]}"; do
+  if [[ -n "${!_v+x}" ]]; then printf -v "_CALLER_$_v" '%s' "${!_v}"; fi
+done
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 # load_node <node-dir>: export node.env and the paths compose needs.
@@ -14,6 +19,11 @@ load_node() {
   # shellcheck disable=SC1091
   . "$NODE_DIR/node.env"
   set +a
+  local v c
+  for v in "${OVERRIDABLE_VARS[@]}"; do
+    c="_CALLER_$v"
+    if [[ -n "${!c+x}" ]]; then export "$v=${!c}"; fi
+  done
   export NODE_DIR HOST_UID="$(id -u)" HOST_GID="$(id -g)"
   for f in geth/genesis.json geth/nodekey geth/password.txt certs/sn/key.pem certs/sl/key.pem \
            certs/ca/capath/ca.pem; do

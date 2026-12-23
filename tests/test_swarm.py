@@ -146,6 +146,34 @@ class Files(unittest.TestCase):
                 if not target.startswith(("http:", "https:", "mailto:")):
                     self.assertTrue((md.parent / target).exists(), f"{md.name}: {target}")
 
+    def test_caller_env_wins_over_node_env(self):
+        import shutil, subprocess, tempfile
+        bash = shutil.which("bash")
+        if not bash or not shutil.which("docker"):
+            self.skipTest("needs bash and docker")
+        with tempfile.TemporaryDirectory() as d:
+            node = Path(d)
+            for f in ("geth/genesis.json", "geth/nodekey", "geth/password.txt", "certs/sn/key.pem",
+                      "certs/sl/key.pem", "certs/ca/capath/ca.pem", "geth/data/keystore/UTC--x"):
+                (node / f).parent.mkdir(parents=True, exist_ok=True)
+                (node / f).write_text("x")
+            (node / "node.env").write_text("USER_IMAGE=from/node-env:1\nMERGE=median\nROUNDS=7\n")
+
+            def run(env_extra):
+                script = f'. "{(ROOT / "scripts/common.sh").as_posix()}"; load_node "{node.as_posix()}"; ' \
+                         'echo "$USER_IMAGE $MERGE $ROUNDS $SYNC_EVERY"'
+                import os
+                env = {k: v for k, v in os.environ.items() if k not in
+                       ("USER_IMAGE", "MERGE", "ROUNDS", "SYNC_EVERY", "MIN_PEERS")}
+                env.update(env_extra)
+                out = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                return out.stdout.split()
+
+            self.assertEqual(run({}), ["from/node-env:1", "median", "7", "5"])
+            self.assertEqual(run({"USER_IMAGE": "my/img:2", "MERGE": "trimmed_mean", "ROUNDS": "99"}),
+                             ["my/img:2", "trimmed_mean", "99", "5"])
+
     def test_no_coordinator_leftovers(self):
         # The repo describes one architecture: leader elected on chain, mTLS, no SWOP coordinator.
         text = "\n".join(p.read_text(encoding="utf-8") for p in
