@@ -82,8 +82,8 @@ scripts/down.sh net/rpi5
 
 Ví dụ huấn luyện bộ phân loại tuyến tính trên bộ chữ số của scikit-learn. Dữ liệu được chia lệch: nút 0
 chủ yếu thấy chữ số 0 đến 4, nút 1 chủ yếu thấy 5 đến 9. Sau swarm, hai nút giữ cùng một mô hình
-(`coef_checksum` bằng nhau). Mô hình đó thiên về phần của leader ở lần tổng hợp cuối, nên với job ngắn nó có thể
-gần như mô hình của một nút: xem [giới hạn](#giới-hạn-cần-biết) và [kết quả](docs/RESULTS.md).
+(`coef_checksum` bằng nhau). Trọng số tổng hợp là `nodeWeightage` của từng nút. Ví dụ digits đặt giá trị này khoảng 64
+trên mọi nút nên là trung bình đều. Xem [phép tổng hợp](docs/ARCHITECTURE.md#phép-tổng-hợp) và [kết quả](docs/RESULTS.md).
 [Hướng dẫn đầy đủ](docs/DEPLOYMENT.md).
 
 ## Kết quả đã đo
@@ -98,10 +98,9 @@ Chi tiết và cách đo: [kết quả](docs/RESULTS.md).
 
 ## Giới hạn cần biết
 
-- **Phục hồi khi leader hỏng chưa hoạt động trên chuỗi thật.** SL gọi `clear_admin` khi leader im lặng quá
-  60 s, nhưng contract chọn lại đúng quy tắc cũ nên có thể chọn lại chính nút vừa hỏng. [Chi tiết](docs/ARCHITECTURE.md#khi-leader-hỏng).
-- **`mean` không phải Weighted FedAvg trên chuỗi thật.** SL thiếu trọng số theo vòng của follower nên dùng
-  1.0 cho họ, còn leader dùng `nodeWeightage` của chính nó. [Chi tiết](docs/ARCHITECTURE.md#phép-tổng-hợp).
+- **Chuỗi tạo trước v0.3.1 dùng contract phiên bản 1.** Trên đó leader hỏng có thể bị bầu lại đúng nút hỏng, và
+  `mean` tính mọi follower với trọng số 1.0. Tạo chuỗi mới bằng `new_chain.py` để có contract phiên bản 2
+  (loại leader hỏng, đọc trọng số thật). [Chi tiết](docs/ARCHITECTURE.md#khi-leader-hỏng).
 - **Chuỗi 2 nút dừng khi mất một nút.** Cần 3 nút để chịu được 1 nút hỏng.
 - **Khóa CA nằm trên máy vận hành.** Mất khóa này thì không cấp được chứng chỉ cho nút mới.
 - Image chỉ có ví dụ scikit-learn. Mô hình lớn hơn dùng `han-user-hf` (LoRA trên Qwen3-0.6B, đã chạy trên amd64).

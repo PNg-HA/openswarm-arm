@@ -40,8 +40,8 @@ Mọi lời gọi là HTTPS với mTLS tới SN cùng board. Ghi là `POST`, đ�
 | `POST /swarmbb/set_merged_file_ready` | Admin | Báo mô hình chung đã sẵn sàng để tải |
 | `POST /swarmbb/checkout` | Mọi SL | Báo đã nạp mô hình chung, kèm loss tính trên mô hình chung |
 | `POST /swarmbb/mark_sync_complete` | Admin | Chốt sync, ghi loss trung bình, tăng `sync` (hoặc đánh dấu `completed`) |
-| `POST /swarmbb/clear_admin` | Follower | Báo leader không trả lời, yêu cầu bầu lại |
-| `GET /swarmbb/get_current_sync`, `get_member_count`, `get_checked_in_members_count`, `get_checked_out_members_count`, `is_merged_file_ready`, `is_partial_file_ready_at_index`, `get_node_url_at_index`, `get_admin_url`, `get_swarm_state_mc_status`, `get_ok_to_stop_peer_count`, `get_quorum_size`, `get_next_sync_interval` | SL | Đọc trạng thái để biết bước kế tiếp |
+| `POST /swarmbb/clear_admin` | Follower | Báo leader không trả lời, yêu cầu bầu lại. Kèm `admin_uid` của leader bị báo. Bị bỏ qua nếu admin đã đổi hoặc mô hình chung đã xong. Contract loại leader đó khỏi lần bầu lại của sync này |
+| `GET /swarmbb/get_current_sync`, `get_member_count`, `get_checked_in_members_count`, `get_checked_out_members_count`, `is_merged_file_ready`, `is_partial_file_ready_at_index`, `get_node_url_at_index`, `get_admin_url`, `get_swarm_state_mc_status`, `get_ok_to_stop_peer_count`, `get_quorum_size`, `get_next_sync_interval`, `get_checkin_weightage_for_current_sync_at_index`, `get_checkin_weightage_default` | SL | Đọc trạng thái để biết bước kế tiếp |
 | `GET /is_up` | `up.sh`, `status.sh`, SL | Kiểm tra SN trả lời (`server-up`) |
 | `GET /bc_info` | SN không sentinel, một lần | Lấy địa chỉ contract từ sentinel |
 

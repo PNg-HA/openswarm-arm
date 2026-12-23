@@ -74,9 +74,10 @@ gắn vào bằng volume read-only. Ví dụ LoRA gắn mô hình ở `/hf_cache
 
 ## Ghi chú về `nodeWeightage`
 
-`nodeWeightage` (1 đến 100) là trọng số của nút trong phép tổng hợp. Trên chuỗi thật, leader dùng giá trị này
-cho chính mình nhưng dùng `1.0` cho các follower, nên giá trị lớn làm phần của leader nặng hơn hẳn. Xem
-[giới hạn](ARCHITECTURE.md#phép-tổng-hợp). **Đặt `nodeWeightage=1` trên mọi nút nếu bạn muốn trung bình đều.**
+`nodeWeightage` (1 đến 100) là trọng số của nút trong phép tổng hợp `mean`. Leader đọc giá trị của từng nút từ
+chuỗi, nên giá trị tỉ lệ với số mẫu cho Weighted FedAvg, và cùng một giá trị cho trung bình đều. `0` nghĩa là nút
+không đóng góp. Trên chuỗi tạo trước v0.3.1 (contract phiên bản 1), mọi nút được tính 1.0. Xem
+[phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp).
 
 ## Chạy ví dụ có sẵn
 

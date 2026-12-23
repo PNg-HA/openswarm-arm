@@ -99,19 +99,25 @@ vào ai check in trước, nên leader xoay vòng đều. Với 3 nút, leader l
 
 ## Khi leader hỏng
 
-SL của follower chờ file mô hình chung tối đa `leader_failure_timeout` (60 giây). Hết hạn, nó gọi `clear_admin`
-để bầu lại.
+SL của follower chờ file mô hình chung tối đa `leader_failure_timeout` (60 giây). Hết hạn, nó gọi
+`clear_admin(context, followers_required, admin_uid)` để bầu lại. Contract (`SwarmBlackboard` phiên bản 2) xử lý như sau:
 
-**Giới hạn hiện tại:** trong contract Solidity, `clearAdmin` xóa admin rồi chạy lại cùng quy tắc `s mod n`. Vì
-`s` không đổi, lần bầu lại có thể chọn lại chính nút vừa hỏng. Ledger bộ nhớ (dùng khi thử nghiệm) thì loại nút
-hỏng khỏi lần bầu lại, nhưng chuỗi thật chưa làm như vậy. Do đó:
+- Ghi admin vừa hỏng vào danh sách loại của lần đồng bộ hiện tại (`_failedAdmin[context][sync]`), rồi bầu lại
+  trong số thành viên còn lại theo quy tắc `s mod n`. Nút hỏng không bao giờ được chọn lại trong cùng lần đồng bộ.
+- Bỏ qua lời gọi nếu admin đã đổi hoặc file mô hình chung đã xong (`admin_uid` không khớp). Nhiều follower cùng
+  báo một leader hỏng thì chỉ lần đầu có tác dụng, và lời báo muộn không đá nhầm leader mới.
+- Đồng hồ phát hiện lỗi bắt đầu khi đủ quorum đã check in, nên follower chờ lâu vì nút khác khởi động chậm không bị
+  tính là leader hỏng.
+- Leader mà `mark_checkin_complete` hoặc `set_merged_file_ready` trả về `False` (đã bị thay) dừng việc của mình và
+  chuyển sang làm follower của admin mới.
+- Leader bỏ qua follower không tải được file và tổng hợp phần còn lại.
 
-- Cơ chế phát hiện leader hỏng chạy đúng. Việc chọn người thay thế chưa đáng tin trên chuỗi thật.
-- Chưa có phép thử tắt leader giữa vòng trên board.
-- Leader bỏ qua nút follower không trả lời (không tải được file) và tổng hợp phần còn lại. Phần này có trong mã
-  của SL nhưng chưa được đo trên board.
+Hợp đồng đã chạy thử với `anvil` (chuỗi EVM thật) qua `OPENSWARM_TEST_RPC`, gồm cả việc tái hiện lỗi cũ trên
+contract phiên bản 1.
 
-Cách sửa dự kiến: contract nhớ danh sách nút bị loại trong lần đồng bộ hiện tại và bỏ qua chúng khi bầu lại.
+**Chuỗi cũ giữ contract phiên bản 1.** SN dùng lại contract đã deploy (xem bảng lưu trữ), nên chuỗi tạo trước
+v0.3.1 vẫn bầu lại có thể chọn đúng nút hỏng. Muốn dùng phiên bản 2, tạo chuỗi mới bằng `new_chain.py`. SL tự nhận
+biết contract cũ: nó dùng trọng số 1.0 cho follower và ghi một cảnh báo.
 
 ## Phép tổng hợp
 
@@ -119,18 +125,14 @@ Leader gom mô hình cục bộ của các nút rồi gọi phương pháp tổn
 `coordmedian`, `geomedian`, `trimmed_mean`, `median`, `krum`, `multi_krum`, `dp_mean`. Có thể thêm phương pháp
 bằng entry point `openswarm.merge`, không cần đổi SN hay SL.
 
-**Giới hạn hiện tại về trọng số của `mean`:**
+Trọng số của `mean`:
 
-- Mỗi nút gửi `nodeWeightage` (1 đến 100) lúc check in.
-- Contract Solidity không có hàm đọc trọng số theo vòng. Nên khi tổng hợp, SL của leader dùng **1.0** cho mọi
-  follower, trong khi phần của chính leader dùng `nodeWeightage` thật của nó.
-- Kết quả: với `nodeWeightage = 1` (mặc định), `mean` là trung bình đều. Với ví dụ digits (`nodeWeightage`
-  khoảng 64), phần của leader nặng gấp khoảng 64 lần mỗi follower trong vòng đó, và vai trò leader luân phiên.
-- `mean` ở đây **không** phải Weighted FedAvg theo số mẫu. Muốn trung bình đều, đặt `nodeWeightage=1`.
-- Các ví dụ vẫn hội tụ về cùng một mô hình trên các nút, nhưng đừng diễn giải trọng số theo số mẫu.
-- Đã đo: trong job digits ngắn (2 lần merge), mô hình chung gần như là mô hình của leader cuối, và nút kia mất
-  khả năng ở nhóm chữ số của nó (0.982 → 0.653). Xem [kết quả](RESULTS.md).
-
+- Mỗi nút gửi `nodeWeightage` (1 đến 100) lúc check in. Contract lưu giá trị này theo từng lần đồng bộ và có hàm
+  đọc theo `index` (`getCheckinWeightageForCurrentSyncAtIndex`).
+- SL của leader đọc trọng số thật của từng nút, kể cả leader, nên `mean` là Weighted FedAvg. Muốn trọng số theo số mẫu,
+  đặt `nodeWeightage` tỉ lệ với số mẫu của nút. Muốn trung bình đều, đặt cùng một giá trị (mặc định 1).
+- Nút gửi `nodeWeightage = 0` không đóng góp (opt-out).
+- Trên contract phiên bản 1 không có hàm đọc này, nên mọi nút được tính 1.0. Cảnh báo ghi một lần trong log SL.
 ## Lưu trữ và trạng thái
 
 | Dữ liệu | Nơi lưu | Mất thì sao |

@@ -26,8 +26,9 @@ chuỗi mới tạo bằng `new_chain.py`. Ví dụ digits, `ROUNDS=30`, `SYNC_E
 - Log SL mỗi board có 0 request `http://` và khoảng 200 request `https://` tới SN của chính nó (cổng 30304) và
   tới SL của board kia (cổng 30305).
 - Từ oran52, SN của oran51 từ chối client không có chứng chỉ (curl exit 56) và HTTP thường (curl exit 52).
-- Lần chạy này dùng `nodeWeightage` khoảng 64, nên [phép tổng hợp thiên về phần của leader](ARCHITECTURE.md#phép-tổng-hợp)
-  trong mỗi vòng. Kết quả hội tụ về cùng mô hình, nhưng không phải trung bình theo số mẫu.
+- Lần chạy này dùng image trước v0.3.1, khi SL tính trọng số 1.0 cho follower còn leader dùng `nodeWeightage` (khoảng
+  64) của chính nó, nên phép tổng hợp thiên về phần của leader trong mỗi vòng. Từ v0.3.1 SL đọc trọng số thật của
+  mọi nút ([phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp)), nên số liệu này không còn mô tả cách tổng hợp hiện tại.
 
 ## Giả lập QEMU
 
@@ -65,13 +66,13 @@ cây thư mục mới. Môi trường: WSL2 amd64, 2 nút trên một máy (`--p
 
 - `status.sh` trên cả hai nút: block tăng, `peers` 1/1, 2 signer, SN `server-up`, **cùng địa chỉ contract**.
 - Hai nút giữ cùng một mô hình. Leader luân phiên: nút a ở sync 0, nút b ở sync 1.
-- **Mô hình chung gần như là mô hình của leader cuối.** Nút b làm leader ở lần tổng hợp cuối, và kết quả chung
+- **Với image v0.3.0 (trước bản sửa), mô hình chung gần như là mô hình của leader cuối.** Nút b làm leader ở lần tổng hợp cuối, và kết quả chung
   (0.653 / 0.967) gần trùng mô hình cục bộ của b (0.649 / 0.967). Nút a mất khả năng ở chữ số 0–4 (0.982 → 0.653).
   Đây là hệ quả của [trọng số trong tổng hợp](ARCHITECTURE.md#phép-tổng-hợp): digits đặt `nodeWeightage` khoảng
   64, leader dùng giá trị đó cho mình và 1.0 cho follower. Đã đọc ra từ mã trước khi đo, và lần chạy này khớp.
 - Vì vậy kết quả 0.900 trên hai Orange Pi (30 vòng, 6 lần merge, leader đổi qua nhiều lần) khác với kết quả này:
   nhiều lần tổng hợp với leader luân phiên pha trộn dần hai mô hình, còn job ngắn thì không.
-- Cách tránh trước khi sửa: đặt `nodeWeightage=1` trên mọi nút để `mean` là trung bình đều.
+- Đã sửa trong v0.3.1: SL đọc trọng số của từng nút từ contract phiên bản 2 (chưa đo lại trên board). Với chuỗi cũ, đặt `nodeWeightage=1` trên mọi nút để `mean` là trung bình đều.
 - File kết quả của hai nút: `docs/evidence/result-a.json` và `result-b.json`.
 
 ## Image v0.3.0 so với v0.2.2 trên Orange Pi 5 Pro và Raspberry Pi 5 (2026-12-23)

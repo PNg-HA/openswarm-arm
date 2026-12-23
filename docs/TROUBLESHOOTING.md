@@ -30,9 +30,9 @@ Các lỗi dưới đây đều đã gặp khi chạy thật trên Orange Pi 5, 
 |---|---|
 | `job … already ran here` | Mỗi job cần context mới. Đổi tên context |
 | Job không bắt đầu, SL chờ | `MIN_PEERS` (mặc định là số nút) chưa đủ. Chạy `train.sh` trên mọi board với **cùng** context |
-| SL ghi `LFDR: admin produced no merged file in 60s` | Leader không trả lời trong 60 giây. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng): bầu lại có thể chọn đúng nút vừa hỏng, nên job có thể không tiến tiếp. Chạy lại job với context mới |
+| SL ghi `LFDR: admin produced no merged file in 60s` | Leader không trả lời trong 60 giây. Trên chuỗi contract phiên bản 2, các follower bầu leader mới và job tiếp tục. Trên chuỗi cũ (phiên bản 1) có thể bầu lại đúng nút hỏng, khi đó tạo chuỗi mới hoặc chạy lại job với context mới. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng) |
 | Một nút treo sau lần bầu lại đầu tiên | Từng gặp khi khởi động ML trước khi cả hai SL đăng ký xong với SN (chạy tay bằng `docker run`). Dùng `train.sh`, khởi động SL và ML cùng lúc bằng Compose. Nếu vẫn gặp, báo lại cùng `sl.log` |
-| Cùng kết quả nhưng không phải trung bình theo số mẫu | Đúng thiết kế hiện tại. Xem [phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp). Đặt `nodeWeightage=1` để trung bình đều |
+| Cùng kết quả nhưng không phải trung bình theo số mẫu | Trọng số là `nodeWeightage` của từng nút, không phải số mẫu thật. Đặt `nodeWeightage` tỉ lệ với số mẫu để có Weighted FedAvg, hoặc cùng giá trị để trung bình đều. Xem [phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp) |
 | Tổng hợp bị từ chối | Các nút gửi tên tensor hoặc shape khác nhau. Mọi nút phải dùng cùng mô hình |
 | ML chạm giới hạn RAM | Giới hạn 2 GB trong `compose.yaml`. Tăng `mem_limit` của `ml` |
 

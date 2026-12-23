@@ -48,7 +48,7 @@ mới, sửa `images.env` trước khi chạy `new_chain.py`. Test kiểm tra m�
 
 | Giá trị | Ý nghĩa |
 |---|---|
-| `mean` | Trung bình có trọng số theo `nodeWeightage`. Xem [giới hạn về trọng số](ARCHITECTURE.md#phép-tổng-hợp) |
+| `mean` | Trung bình có trọng số theo `nodeWeightage`. Xem [phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp) |
 | `coordmedian`, `median` | Trung vị theo từng phần tử |
 | `geomedian` | Trung vị hình học |
 | `trimmed_mean` | Trung bình sau khi cắt các giá trị cực đoan |
