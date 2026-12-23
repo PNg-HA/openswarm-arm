@@ -62,7 +62,27 @@ Một lần đồng bộ: mỗi SL check in trên SN của mình. Hợp đồng 
 
 ## Yêu cầu
 
-- Mỗi máy: Linux `arm64` hoặc `amd64`, Docker Engine, Docker Compose v2.24 trở lên, `curl`, `python3`. RAM trống khoảng 1.5 GB cho ví dụ scikit-learn.
+- Mỗi máy: Linux `arm64` hoặc `amd64`, Docker Engine, Docker Compose v2.24 trở lên, `curl`, `python3`. RAM trống khoảng 1.5 GB cho ví dụ scikit-learn. Ổ đĩa trống khoảng 1.2 GB cho image: geth 97 MB và bộ SN + SL + user-sklearn v0.3.0 (tải về 125 MB trên arm64, giải nén khoảng 1 GB).
+
+## Image
+
+`ledger/images.env` ghim theo digest. `new_chain.py` chép các dòng này vào `node.env` của từng nút. Mỗi tag là index `linux/arm64` + `linux/amd64`.
+
+| Biến | Image | Nén arm64 / amd64 |
+|---|---|---|
+| `GETH_IMAGE` | `ethereum/client-go:v1.13.15` (geth và miner-gate) | – |
+| `SN_IMAGE` | `phamngha/han-sn:v0.3.0` | 78 / 78 MB |
+| `SL_IMAGE` | `phamngha/han-sl:v0.3.0` | 57 / 57 MB |
+| `USER_IMAGE` | `phamngha/han-user-sklearn:v0.3.0` | 103 / 105 MB |
+
+- Từ v0.3.0, ba image OpenSwarm dùng chung một lớp `han-base`, gồm Python 3.11 đã tỉa và
+  `/opt/venv`. SL không thêm byte nào trên lớp đó.
+- Một nút tải về 125 MB trên arm64. Với v0.2.2 con số là 180 MB.
+- Image chạy được với root chỉ đọc (`read_only: true` trong `compose.yaml`). Bytecode chỉ biên
+  dịch sẵn cho các module được import lúc khởi động.
+- Cách build và số đo: [`PNg-HA/openswarm` › `docs/slim-images.md`](https://github.com/PNg-HA/openswarm/blob/main/docs/slim-images.md).
+- Muốn dùng image tự build thì sửa `images.env` trước khi chạy `new_chain.py`. Với chuỗi đã tạo
+  thì sửa `node.env` của từng nút.
 - Máy vận hành (có thể là một trong các máy trên): `python3` 3.9 trở lên, `openssl`, `bash`, Docker.
 - Các máy có địa chỉ IPv4 riêng định tuyến được tới nhau. Mở `P2P_PORT` (TCP và UDP), `SN_PORT` và `SL_PORT` giữa các máy. Không mở `RPC_PORT` ra ngoài.
 
@@ -148,6 +168,27 @@ ledger/scripts/train.sh ledger-local/a t1 & ledger/scripts/train.sh ledger-local
 | `coef_checksum` | -9.91363234 | -9.91363234 |
 
 Log SL mỗi board có 0 request `http://`, khoảng 200 request `https://` tới SN của chính nó (cổng 30304) và tới SL của board kia (cổng 30305). Từ oran52, SN của oran51 từ chối client không có chứng chỉ (curl exit 56) và HTTP thường (curl exit 52).
+
+### Image v0.3.0 so với v0.2.2 trên Orange Pi 5 Pro và Raspberry Pi 5 (2026-12-23)
+
+Job nhỏ nhất: ví dụ digits, 2 nút trên một board, 4 vòng, SN dùng ledger memory. Hardening giống `compose.yaml`: root chỉ đọc, `--cap-drop ALL`, giới hạn RAM SN 512 MB, SL 1 GB, ML 2 GB. Metric lấy mỗi giây. Script và số liệu thô: `bench/` trong `PNg-HA/openswarm`.
+
+| | oran51 v0.2.2 | oran51 v0.3.0 | rpi5 v0.2.2 | rpi5 v0.3.0 |
+|---|---|---|---|---|
+| Import của SN khi khởi động (s, 3 lần) | 3.21–3.28 | 3.29–3.64 | 8.34–11.26 | 4.48–5.50 |
+| Import của ML (s) | 3.11–3.35 | 2.80–2.89 | 7.37–10.47 | 4.08–4.85 |
+| Cả job (s) | 9.47 | 9.80 | 18.96 | 15.12 |
+| Accuracy cuối, cả 2 nút | 0.9185 | 0.9185 | 0.9185 | 0.9185 |
+| `coef_checksum` | -0.03607117 | -0.03607117 | -0.03607117 | -0.03607117 |
+| RAM đỉnh SN / SL / ML (MB) | 37 / 26 / 83 | 43 / 26 / 83 | 42 / 26 / 82 | 42 / 26 / 82 |
+
+- **Kết quả huấn luyện giống hệt** giữa hai phiên bản.
+- **rpi5 (thẻ microSD) có lợi nhiều nhất:** import nhanh khoảng 2 lần, cả job ngắn hơn 20%.
+- **oran51 (eMMC) gần như không đổi.**
+- **Lỗi framework gặp khi đo (chưa sửa):** trên rpi5, nếu ML khởi động trước khi cả hai SL đăng
+  ký xong với SN, nút 1 treo sau LFDR. Lỗi này xảy ra với cả hai phiên bản. `train.sh` khởi động
+  SL và ML cùng lúc (`up sl ml`), nên chưa loại trừ được việc nó cũng gặp lỗi này. Ở các lần chạy
+  trên hai board ghi phía trên thì không gặp.
 
 ### Giả lập QEMU
 2 nút `linux/arm64` trên một máy, giả lập bằng QEMU (WSL2, x86-64), image v0.2.2, ví dụ digits với `ROUNDS=30`, `SYNC_EVERY=5`, merge `mean`:
