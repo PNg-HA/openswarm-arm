@@ -24,8 +24,11 @@ dc --env-file "$NODE_DIR/node.env" --profile job logs --no-color sl > "$JOB_DIR/
 dc --env-file "$NODE_DIR/node.env" --profile job rm -f -s sl ml >/dev/null 2>&1 || true
 [[ $rc -eq 0 && -s "$JOB_DIR/out/result.json" ]] || die "job failed (exit $rc). SL log: $JOB_DIR/sl.log"
 echo "result: $JOB_DIR/out/result.json"
+# Every example writes its own checksum key (coef_checksum, weights_checksum), so print whichever is there.
 python3 -c 'import json,sys
 r=json.load(open(sys.argv[1]))
-print("  local only (before 1st merge):", {k: round(v,3) for k,v in r["local_only_after_first_block"].items()})
-print("  after swarm                   :", {k: round(v,3) for k,v in r["final_after_swarm"].items()})
-print("  merges:", r["merges"], " coef_checksum:", r["coef_checksum"], " wall:", r["wall_seconds"], "s")' "$JOB_DIR/out/result.json"
+fmt=lambda m: {k: round(v,3) for k,v in (m or {}).items()}
+print("  local only (before 1st merge):", fmt(r.get("local_only_after_first_block")))
+print("  after swarm                   :", fmt(r.get("final_after_swarm")))
+sums=" ".join(f"{k}: {v}" for k,v in r.items() if k.endswith("_checksum"))
+print("  merges:", r.get("merges"), "", sums, " wall:", r.get("wall_seconds"), "s")' "$JOB_DIR/out/result.json"

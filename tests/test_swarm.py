@@ -146,6 +146,22 @@ class Files(unittest.TestCase):
                 if not target.startswith(("http:", "https:", "mailto:")):
                     self.assertTrue((md.parent / target).exists(), f"{md.name}: {target}")
 
+    def test_train_prints_result_of_every_example(self):
+        import json, subprocess, sys, tempfile
+        script = (ROOT / "scripts/train.sh").read_text(encoding="utf-8")
+        code = re.search(r"python3 -c '(.*?)' \"\$JOB_DIR", script, re.S).group(1)
+        base = {"final_after_swarm": {"accuracy": 0.91234}, "merges": 2, "wall_seconds": 3.5}
+        cases = [("coef_checksum", {"accuracy": 0.5}), ("weights_checksum", {"accuracy": 0.5}),
+                 ("weights_checksum", None)]     # None: fewer rounds than SYNC_EVERY
+        for key, local in cases:
+            with self.subTest(key=key, local=local), tempfile.TemporaryDirectory() as d:
+                result = Path(d) / "result.json"
+                result.write_text(json.dumps({**base, "local_only_after_first_block": local, key: -1.25}))
+                run = subprocess.run([sys.executable, "-c", code, str(result)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn(f"{key}: -1.25", run.stdout)
+                self.assertIn("0.912", run.stdout)
+
     def test_caller_env_wins_over_node_env(self):
         import shutil, subprocess, tempfile
         bash = shutil.which("bash")
