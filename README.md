@@ -128,6 +128,7 @@ openswarm/
 | Đưa mô hình của bạn vào | [Tích hợp mô hình](docs/CLIENT_INTEGRATION.md) |
 | Biết image gồm gì, build thế nào | [Image](docs/IMAGES.md) |
 | Xem số đo | [Kết quả](docs/RESULTS.md) |
+| Truy vết thay đổi, commit, digest image, phạm vi đã kiểm | [Thay đổi](docs/CHANGES.md) |
 | Chạy kiểm tra, xử lý lỗi | [Kiểm thử](docs/TESTING.md), [Xử lý lỗi](docs/TROUBLESHOOTING.md) |
 
 Xem [LICENSE](LICENSE) và [NOTICE](NOTICE.md).
