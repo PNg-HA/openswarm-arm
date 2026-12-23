@@ -47,7 +47,7 @@ Mã nằm ở repo `PNg-HA/openswarm` (riêng tư). Hai lỗi được tìm ra b
 |---|---|---|
 | Adapter TensorFlow/Keras 3 (`openswarm/tf.py`) | Mô hình lưu ở `self._net` (Keras 3: `Callback.model` chỉ đọc), khóa trọng số `"<vị trí>:<tên>"` vì tên Keras 3 bị trùng, lệch cấu trúc thì báo lỗi | `PNg-HA/openswarm` `19321bb` |
 | `SwarmCallbackBase.sync()` công khai | Cho phép ví dụ tự quyết thời điểm merge | `PNg-HA/openswarm` `0feefbc` |
-| NIDS CNN (`examples/nids-cnn/`) | Thay đường IUTFW/SWOP cũ. Dùng `nids_ml.models.flow_cnn` của `nids-ml-pipeline`, merge qua `SwarmCallback`. Dữ liệu mặc định là tổng hợp | `openswarm-arm` `25e8e74` |
+| NIDS CNN (`examples/nids-cnn/`) | Thay đường huấn luyện CNN của giao thức cũ (đã gỡ). Dùng `nids_ml.models.flow_cnn` của `nids-ml-pipeline`, merge qua `SwarmCallback`. Dữ liệu mặc định là tổng hợp | `openswarm-arm` `25e8e74` |
 | `common.sh` | Biến môi trường của người gọi (`USER_IMAGE`, `MERGE`, `ROUNDS`, `SYNC_EVERY`, `MIN_PEERS`, `JOB_CONTEXT`, `JOB_DIR`) thắng `node.env`. Trước đây `node.env` ghi đè, trái với tài liệu. Có test | `openswarm-arm` `25e8e74` |
 
 ## 4. Image v0.3.1 (Docker Hub, `phamngha/`)
