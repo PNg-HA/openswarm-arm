@@ -76,7 +76,8 @@ scripts/train.sh net/opi5 digits-001      # board B
 
 Ví dụ huấn luyện bộ phân loại tuyến tính trên bộ chữ số của scikit-learn, chia lệch giữa các nút. Script in độ
 chính xác trước lần tổng hợp đầu và sau khi kết thúc. Sau swarm, các nút giữ cùng một mô hình
-(`coef_checksum` bằng nhau). Kết quả nằm trong `net/<nút>/jobs/<context>/`:
+(`coef_checksum` bằng nhau). Với job ngắn, mô hình đó thiên về leader của lần tổng hợp cuối
+([vì sao](ARCHITECTURE.md#phép-tổng-hợp), [số đo](RESULTS.md)). Kết quả nằm trong `net/<nút>/jobs/<context>/`:
 
 | File | Nội dung |
 |---|---|

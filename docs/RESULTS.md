@@ -47,6 +47,33 @@ chuỗi mới tạo bằng `new_chain.py`. Ví dụ digits, `ROUNDS=30`, `SYNC_E
 - Restart SN của sentinel giữ nguyên địa chỉ contract.
 - Thời gian dưới QEMU chậm hơn nhiều so với board thật. Không dùng làm số đo hiệu năng.
 
+## Chạy lại toàn bộ luồng sau khi tái cấu trúc repo (2026-12-23)
+
+Sau khi đưa `ledger/` lên gốc repo, mình chạy lại `new_chain.py`, `up.sh`, `status.sh`, `train.sh` và `down.sh` từ
+cây thư mục mới. Môi trường: WSL2 amd64, 2 nút trên một máy (`--port-offset`), image v0.3.0 amd64, digits,
+`ROUNDS=10`, `SYNC_EVERY=5`. Mọi bước chạy được. Không chạy trên board arm64.
+
+| | Nút a (leader sync 0) | Nút b (leader sync 1) |
+|---|---|---|
+| Cục bộ, tất cả chữ số | 0.778 | 0.807 |
+| Cục bộ, chữ số 0–4 / 5–9 | 0.982 / 0.572 | 0.649 / 0.967 |
+| Sau swarm, tất cả chữ số | 0.809 | 0.809 |
+| Sau swarm, chữ số 0–4 / 5–9 | 0.653 / 0.967 | 0.653 / 0.967 |
+| `coef_checksum` | -1.23302511 | -1.23302511 |
+| Số lần merge, thời gian | 2, 31.7 s | 2, 31.8 s |
+| Request `http://` / `https://` trong log SL | 0 / 64 | 0 / 70 |
+
+- `status.sh` trên cả hai nút: block tăng, `peers` 1/1, 2 signer, SN `server-up`, **cùng địa chỉ contract**.
+- Hai nút giữ cùng một mô hình. Leader luân phiên: nút a ở sync 0, nút b ở sync 1.
+- **Mô hình chung gần như là mô hình của leader cuối.** Nút b làm leader ở lần tổng hợp cuối, và kết quả chung
+  (0.653 / 0.967) gần trùng mô hình cục bộ của b (0.649 / 0.967). Nút a mất khả năng ở chữ số 0–4 (0.982 → 0.653).
+  Đây là hệ quả của [trọng số trong tổng hợp](ARCHITECTURE.md#phép-tổng-hợp): digits đặt `nodeWeightage` khoảng
+  64, leader dùng giá trị đó cho mình và 1.0 cho follower. Đã đọc ra từ mã trước khi đo, và lần chạy này khớp.
+- Vì vậy kết quả 0.900 trên hai Orange Pi (30 vòng, 6 lần merge, leader đổi qua nhiều lần) khác với kết quả này:
+  nhiều lần tổng hợp với leader luân phiên pha trộn dần hai mô hình, còn job ngắn thì không.
+- Cách tránh trước khi sửa: đặt `nodeWeightage=1` trên mọi nút để `mean` là trung bình đều.
+- File kết quả của hai nút: `docs/evidence/result-a.json` và `result-b.json`.
+
 ## Image v0.3.0 so với v0.2.2 trên Orange Pi 5 Pro và Raspberry Pi 5 (2026-12-23)
 
 Job nhỏ nhất: digits, 2 nút trên một board, 4 vòng, SN dùng ledger bộ nhớ. Hardening giống `compose.yaml`: root chỉ
@@ -84,5 +111,6 @@ mẫu và không có gì để lấy trung bình. Xem [`openswarm-vfl`](https://
 
 - Tắt leader giữa vòng trên board (xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng)).
 - Job nhiều vòng trên ba board với job scikit-learn. Mới đo hai board.
+- Luồng mới trên board arm64 sau khi đưa các file lên gốc repo. Mới chạy trên WSL amd64.
 - Hiệu năng của `han-user-hf` trên arm64. Đã chạy trên amd64.
 - Chuỗi chạy liên tục nhiều ngày.

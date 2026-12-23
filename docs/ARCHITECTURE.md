@@ -27,7 +27,7 @@ không có mạng: nó chỉ nói chuyện với SL qua FIFO và thư mục chun
 | Số nút | Chịu được | Khi mất nút |
 |---|---|---|
 | 2 | 0 | Chuỗi dừng, geth ghi `signed recently, must wait for others`. Chạy tiếp khi nút quay lại, không mất dữ liệu |
-| 3 | 1 nút | Chuỗi tiếp tục với 2 nút |
+| 3 | 1 nút (theo quy tắc Clique, chưa thử tắt nút trên chuỗi 3 nút) | Chuỗi tiếp tục với 2 nút |
 
 - **`miner-gate`:** hai nút cùng khởi động chuỗi mới có thể mỗi nút tự ký một block 1 riêng, rồi kẹt vì ký
   trùng. Gate chỉ bật mining khi geth đã nối tới ít nhất `floor(N/2)` signer khác. Chỉ nút 0 được ký block 1.
@@ -128,6 +128,8 @@ bằng entry point `openswarm.merge`, không cần đổi SN hay SL.
   khoảng 64), phần của leader nặng gấp khoảng 64 lần mỗi follower trong vòng đó, và vai trò leader luân phiên.
 - `mean` ở đây **không** phải Weighted FedAvg theo số mẫu. Muốn trung bình đều, đặt `nodeWeightage=1`.
 - Các ví dụ vẫn hội tụ về cùng một mô hình trên các nút, nhưng đừng diễn giải trọng số theo số mẫu.
+- Đã đo: trong job digits ngắn (2 lần merge), mô hình chung gần như là mô hình của leader cuối, và nút kia mất
+  khả năng ở nhóm chữ số của nó (0.982 → 0.653). Xem [kết quả](RESULTS.md).
 
 ## Lưu trữ và trạng thái
 

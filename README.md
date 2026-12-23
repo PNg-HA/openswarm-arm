@@ -81,8 +81,10 @@ scripts/down.sh net/rpi5
 ```
 
 Ví dụ huấn luyện bộ phân loại tuyến tính trên bộ chữ số của scikit-learn. Dữ liệu được chia lệch: nút 0
-chủ yếu thấy chữ số 0 đến 4, nút 1 chủ yếu thấy 5 đến 9. Sau swarm, hai nút giữ cùng một mô hình và đoán
-tốt cả những chữ số mà dữ liệu của mình gần như không có. [Hướng dẫn đầy đủ](docs/DEPLOYMENT.md).
+chủ yếu thấy chữ số 0 đến 4, nút 1 chủ yếu thấy 5 đến 9. Sau swarm, hai nút giữ cùng một mô hình
+(`coef_checksum` bằng nhau). Mô hình đó thiên về phần của leader ở lần tổng hợp cuối, nên với job ngắn nó có thể
+gần như mô hình của một nút: xem [giới hạn](#giới-hạn-cần-biết) và [kết quả](docs/RESULTS.md).
+[Hướng dẫn đầy đủ](docs/DEPLOYMENT.md).
 
 ## Kết quả đã đo
 
