@@ -2,7 +2,7 @@
 
 Repo này không build image. Nó dùng image đã publish trên Docker Hub, ghim theo digest trong
 [`images.env`](../images.env). Mã và Dockerfile của image nằm ở
-[`PNg-HA/openswarm`](https://github.com/PNg-HA/openswarm) (thư mục `docker/`). Mỗi tag là một index
+[`PNg-HA/openswarm`](https://github.com/PNg-HA/openswarm) (thư mục `docker/`). Repo này đang ở chế độ riêng tư, nên người ngoài không mở được link; image trên Docker Hub vẫn công khai và kéo được. Mỗi tag là một index
 `linux/arm64` + `linux/amd64`, nên cùng một dòng `images.env` chạy trên cả hai kiến trúc.
 
 | Biến | Image | Nén (arm64 / amd64) | Việc |
