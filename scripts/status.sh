@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print chain and SN status for one node. Read-only.
-#   ledger/scripts/status.sh <node-dir>
+#   scripts/status.sh <node-dir>
 source "$(dirname "$0")/common.sh"
 load_node "$@"
 export MIN_PEERS="${MIN_PEERS:-$N_NODES}"

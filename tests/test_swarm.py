@@ -1,6 +1,6 @@
-"""Kiểm tra offline cho ledger/: không gọi Docker, không mở mạng.
+"""Kiểm tra offline: không gọi Docker, không mở mạng.
 
-    python3 -B -m unittest discover -s ledger/tests -v
+    python3 -B -m unittest discover -s tests -v
 """
 import importlib.util
 import json
@@ -8,8 +8,8 @@ import re
 import unittest
 from pathlib import Path
 
-LEDGER = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("new_chain", LEDGER / "new_chain.py")
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("new_chain", ROOT / "new_chain.py")
 nc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(nc)
 
@@ -78,25 +78,25 @@ class NodeSpec(unittest.TestCase):
 class ComposeContract(unittest.TestCase):
     """Every variable compose.yaml needs is produced by new_chain.py or the scripts."""
     def test_variables_are_provided(self):
-        text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         used = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", text))
-        src = (LEDGER / "new_chain.py").read_text(encoding="utf-8")
+        src = (ROOT / "new_chain.py").read_text(encoding="utf-8")
         node_env = set(re.findall(r'"([A-Z][A-Z0-9_]+)": ', src.split("env = {", 1)[1].split("}", 1)[0]))
-        images = set(nc.read_env(LEDGER / "images.env"))
-        common = (LEDGER / "scripts" / "common.sh").read_text(encoding="utf-8")
+        images = set(nc.read_env(ROOT / "images.env"))
+        common = (ROOT / "scripts" / "common.sh").read_text(encoding="utf-8")
         from_scripts = {"NODE_DIR", "HOST_UID", "HOST_GID"} | set(re.findall(r"export ([A-Z_]+)=", common)) \
             | set(re.findall(r" ([A-Z_]+)=\"\$\{", common))
         missing = used - node_env - images - from_scripts
         self.assertFalse(missing, f"compose variables nobody sets: {sorted(missing)}")
 
     def test_images_pinned_by_digest(self):
-        images = nc.read_env(LEDGER / "images.env")
+        images = nc.read_env(ROOT / "images.env")
         self.assertEqual(set(images), {"GETH_IMAGE", "SN_IMAGE", "SL_IMAGE", "USER_IMAGE"})
         for k, v in images.items():
             self.assertRegex(v, r"^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$", k)
 
     def test_rpc_stays_on_loopback(self):
-        text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         self.assertIn("--http.addr=127.0.0.1", text)
         self.assertIn("--authrpc.addr=127.0.0.1", text)
         self.assertNotIn("0.0.0.0", text)
@@ -104,14 +104,14 @@ class ComposeContract(unittest.TestCase):
     def test_sentinel_contracts_persist(self):
         # Without a volume a restarted sentinel deploys new contracts and splits
         # the swarm across two blackboards.
-        text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         self.assertIn("/sn-data:/platform/swarm/SMLNODE", text)
         self.assertIn('mkdir -p "$NODE_DIR/sn-data"',
-                      (LEDGER / "scripts" / "up.sh").read_text(encoding="utf-8"))
+                      (ROOT / "scripts" / "up.sh").read_text(encoding="utf-8"))
 
     def test_geth_does_not_mine_before_peering(self):
         # Starting --mine before peers connect forks a fresh 2-signer Clique chain.
-        text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         geth = text.split("\n  geth:\n", 1)[1].split("\n  miner-gate:\n", 1)[0]
         self.assertNotIn("- --mine\n", geth)
         self.assertIn("miner.start()", text)
@@ -120,7 +120,7 @@ class ComposeContract(unittest.TestCase):
         self.assertIn("eth.blockNumber >= $$minblk", text)
 
     def test_hardening_applies_to_every_service(self):
-        text = (LEDGER / "compose.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         services = text.split("\nservices:\n", 1)[1]
         names = re.findall(r"^  ([a-z][a-z0-9-]*):\n", services, re.M)
         self.assertEqual(set(names), {"geth-init", "geth", "miner-gate", "sn", "sl", "ml"})
@@ -131,17 +131,27 @@ class ComposeContract(unittest.TestCase):
 
 class Files(unittest.TestCase):
     def test_shell_scripts_lf_and_strict(self):
-        for p in (LEDGER / "scripts").glob("*.sh"):
+        for p in (ROOT / "scripts").glob("*.sh"):
             data = p.read_bytes()
             self.assertNotIn(b"\r\n", data, p.name)
             if p.name != "common.sh":
                 self.assertTrue(data.startswith(b"#!/usr/bin/env bash"), p.name)
 
-    def test_readme_links_resolve(self):
-        readme = LEDGER / "README.md"
-        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", readme.read_text(encoding="utf-8")):
-            if not target.startswith(("http:", "https:")):
-                self.assertTrue((readme.parent / target).exists(), target)
+    def test_markdown_links_resolve(self):
+        files = [ROOT / "README.md", ROOT / "NOTICE.md", *sorted((ROOT / "docs").glob("*.md"))]
+        self.assertGreater(len(files), 3)
+        for md in files:
+            text = md.read_text(encoding="utf-8")
+            for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text):
+                if not target.startswith(("http:", "https:", "mailto:")):
+                    self.assertTrue((md.parent / target).exists(), f"{md.name}: {target}")
+
+    def test_no_coordinator_leftovers(self):
+        # The repo describes one architecture: leader elected on chain, mTLS, no SWOP coordinator.
+        text = "\n".join(p.read_text(encoding="utf-8") for p in
+                         [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))])
+        for stale in ("independent-sn", "independent-swop", "SWOP điều phối tập trung", "IUTFW"):
+            self.assertNotIn(stale, text, stale)
 
 
 if __name__ == "__main__":

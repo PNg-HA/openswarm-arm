@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run one training job on this node: SL + ML, until the ML finishes.
 # Run it on every node with the SAME <context>; a fresh context per job.
-#   ledger/scripts/train.sh <node-dir> <context>
+#   scripts/train.sh <node-dir> <context>
 # Optional env: ROUNDS (30), SYNC_EVERY (5), MERGE (mean), MIN_PEERS (all nodes),
 #               USER_IMAGE (default from node.env).
 source "$(dirname "$0")/common.sh"
@@ -12,7 +12,7 @@ JOB_CONTEXT="$2"
 export JOB_CONTEXT MIN_PEERS="${MIN_PEERS:-$N_NODES}"
 export JOB_DIR="$NODE_DIR/jobs/$JOB_CONTEXT"
 [[ ! -e "$JOB_DIR/out/result.json" ]] || die "job $JOB_CONTEXT already ran here ($JOB_DIR). Use a new context."
-sn_get /is_up | grep -q server-up || die "local SN is not up; run ledger/scripts/up.sh first"
+sn_get /is_up | grep -q server-up || die "local SN is not up; run scripts/up.sh first"
 mkdir -p "$JOB_DIR/fifo" "$JOB_DIR/sl-data" "$JOB_DIR/out"
 
 echo "job ${JOB_CONTEXT} on ${NODE_NAME}: min_peers=${MIN_PEERS} merge=${MERGE} rounds=${ROUNDS}"

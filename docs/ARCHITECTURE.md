@@ -1,28 +1,156 @@
-# Kiến trúc OpenSwarm
+# Kiến trúc
 
-OpenSwarm tách luồng điều phối khỏi luồng trao đổi trọng số. SN quản lý thành viên và session. SWOP theo dõi training round. SL leader tổng hợp trọng số. ML client huấn luyện tại chỗ và dùng User-TF để tích hợp TensorFlow với runtime.
+Hệ thống không có thành phần điều phối trung tâm. Trạng thái của swarm nằm trên một chuỗi Ethereum riêng
+mà mọi board cùng giữ. Mỗi board chạy cùng một bộ dịch vụ, và vai trò leader được bầu lại ở mỗi lần đồng bộ.
+
+## Các dịch vụ trên một board
+
+| Dịch vụ | Image | Việc làm | Giới hạn | Cổng |
+|---|---|---|---|---|
+| `geth-init` | `ethereum/client-go` | Khởi tạo chuỗi từ `genesis.json`, chỉ chạy lần đầu | – | – |
+| `geth` | `ethereum/client-go` | Signer Clique. Giữ bản sao của chuỗi | 1 GB RAM, 256 pid | P2P 30303 (TCP, UDP). RPC 8545 và Engine 8551 chỉ nghe `127.0.0.1` |
+| `miner-gate` | `ethereum/client-go` | Chỉ bật mining khi geth đã nối đủ signer khác. Dial lại peer nếu kẹt ở genesis | 256 MB, 64 pid | – |
+| `sn` | `phamngha/han-sn` | API trạng thái swarm, ghi và đọc contract `SwarmBlackboard` | 512 MB, 256 pid | `SN_PORT` 30304 (mTLS) |
+| `sl` | `phamngha/han-sl` | Nối ML với swarm. Chỉ chạy khi có job | 1 GB, 256 pid | `SL_PORT` 30305 (mTLS) |
+| `ml` | `phamngha/han-user-*` | Mã huấn luyện. Chỉ chạy khi có job | 2 GB, 256 pid, **không có mạng** | – |
+
+Mọi dịch vụ chạy với root chỉ đọc, `cap_drop: ALL`, `no-new-privileges`, user không phải root và log `json-file`
+giới hạn 10 MB × 3. Mọi dịch vụ trừ `ml` dùng mạng của host, nên tường lửa của host áp dụng trực tiếp. `ml`
+không có mạng: nó chỉ nói chuyện với SL qua FIFO và thư mục chung.
+
+## Chuỗi
+
+- **Cơ chế:** Clique proof-of-authority. Mọi board đều là signer. Block period mặc định 3 giây (`--period`).
+- **Quy tắc ký:** mỗi signer chỉ ký tối đa 1 block trong mỗi `floor(N/2)+1` block liên tiếp. Vì vậy chuỗi
+  chỉ ra block khi hơn nửa số signer trực tuyến.
+
+| Số nút | Chịu được | Khi mất nút |
+|---|---|---|
+| 2 | 0 | Chuỗi dừng, geth ghi `signed recently, must wait for others`. Chạy tiếp khi nút quay lại, không mất dữ liệu |
+| 3 | 1 nút | Chuỗi tiếp tục với 2 nút |
+
+- **`miner-gate`:** hai nút cùng khởi động chuỗi mới có thể mỗi nút tự ký một block 1 riêng, rồi kẹt vì ký
+  trùng. Gate chỉ bật mining khi geth đã nối tới ít nhất `floor(N/2)` signer khác. Chỉ nút 0 được ký block 1.
+  Các nút khác chờ nhận block 1 rồi mới ký. Nếu một nút kẹt ở block 0 sau khi đã bắt tay với peer, gate dial lại
+  peer (`admin.removePeer` rồi `admin.addPeer`) để lấy chuỗi hiện tại. Tình huống này đã gặp thật trên board.
+- **Contract:** `NodeRegistry`, `SwarmBlackboard` và `TaskRunner`. Chỉ `SwarmBlackboard` được dùng. Nút 0
+  (sentinel) deploy contract khi chuỗi mới. Các nút khác lấy địa chỉ qua `GET /bc_info` của sentinel, bằng mTLS,
+  một lần lúc SN khởi động. Địa chỉ được lưu trong `sn-data/`, nên sentinel khởi động lại vẫn dùng contract cũ.
+  Nếu mất thư mục này, sentinel deploy contract mới và swarm bị chia làm hai.
+
+## Danh tính và mã hóa
+
+`new_chain.py` tạo một CA riêng và hai chứng chỉ cho mỗi nút (SN và SL). Mọi liên kết giữa các dịch vụ là
+HTTPS với mutual TLS: bên kết nối kiểm chứng chỉ của đối phương theo CA và đưa chứng chỉ của mình. Chứng chỉ ghi
+đúng IP mà các nút khác dùng để kết nối (SAN). P2P của geth tự mã hóa (RLPx).
+
+| Liên kết | Giao thức |
+|---|---|
+| ML ↔ SL (cùng board) | Named pipe. Chỉ gửi tên file. Trọng số là file safetensors trên thư mục chung |
+| SL → SN (cùng board) | HTTPS REST, mTLS |
+| SL ↔ SL (giữa các board) | HTTPS GET file mô hình, mTLS |
+| SN → geth (cùng board) | JSON-RPC qua HTTP, chỉ `127.0.0.1` |
+| geth ↔ geth | devp2p (RLPx), discovery UDP |
+| SN không sentinel → SN sentinel | HTTPS `GET /bc_info`, mTLS, một lần lúc khởi động |
+
+- **Từ chối:** SN và SL yêu cầu chứng chỉ của CA và không nhận HTTP thường. Trên board, SN của nút khác từ chối
+  `curl` không có chứng chỉ (exit 56) và `curl` HTTP thường (exit 52). SL file server chỉ được kiểm tra bằng test.
+- **Khóa CA** (`net/ca-key.pem`) nằm ngoài thư mục các nút, để không bị chép nhầm sang board khác. Chỉ cần nó khi
+  thêm nút mới.
+- **Khóa signer** nằm trong `geth/data/keystore` của từng nút. Mật khẩu ở `geth/password.txt` (chmod 600).
+- **Không có xác thực người dùng ở mức ứng dụng.** Ai có chứng chỉ do CA cấp đều là thành viên hợp lệ.
+
+## Một lần đồng bộ
 
 ```mermaid
-flowchart LR
-    C["SWOP"] -.->|"mở và theo dõi vòng"| N["SN"]
-    C -.->|"kiểm tra phiên và phiên bản"| A["SL-A"]
-    C -.->|"kiểm tra phiên và phiên bản"| B["SL-B"]
-    X["ML client A"] <-->|"trọng số"| A
-    Y["ML client B"] <-->|"trọng số"| B
-    A <-->|"cập nhật và trọng số chung"| B
-    A -.->|"ACK"| N
-    B -.->|"ACK"| N
-    X -.->|"biên nhận"| C
-    Y -.->|"biên nhận"| C
+sequenceDiagram
+    participant MA as ML A
+    participant SA as SL A
+    participant SNA as SN A
+    participant CH as Chuỗi
+    participant SB as SL B
+    participant MB as ML B
+    MA->>SA: Sync (tên file trọng số)
+    MB->>SB: Sync (tên file trọng số)
+    SA->>SNA: checkin
+    SB->>SNA: checkin (qua SN B)
+    SNA->>CH: ghi giao dịch
+    CH-->>SA: am_i_admin = true (A là admin)
+    SA->>SA: chờ đủ check-in, mark_checkin_complete
+    SA->>SB: GET mô hình cục bộ của B (mTLS)
+    SA->>SA: tổng hợp
+    SA->>CH: set_merged_file_ready, checkout
+    SB->>SA: GET mô hình chung (mTLS)
+    SB->>CH: checkout
+    SA->>CH: mark_sync_complete (sync + 1)
+    SA-->>MA: mô hình chung
+    SB-->>MB: mô hình chung
 ```
 
-Mỗi client có SL của mình và chỉ đọc dữ liệu đã phân bổ cho nó. Trên hai máy, máy A đặt SN, SWOP, SL-A và ML client A. Máy B đặt SL-B và ML client B. Trên một máy, các thành phần nằm trong cùng mạng Docker. [Triển khai hai máy](ARM64_DEPLOYMENT.md)
+Mỗi giao dịch ghi lên chuỗi chỉ hiển thị sau khi block chứa nó được niêm phong, tối đa một block period (3 giây).
+Các bước nối tiếp nhau nên mỗi vòng có chi phí phối hợp cố định cỡ chục giây, bất kể mô hình nhỏ hay lớn.
 
-## Từ trọng số khởi tạo đến vòng kế tiếp
+## Bầu leader
 
-1. **Chuẩn bị:** Client và SL thống nhất danh tính mô hình, định dạng tensor và checkpoint khởi tạo. SN theo dõi các nút còn kết nối qua thông báo định kỳ.
-2. **Mở vòng:** SWOP yêu cầu SN mở vòng với danh sách nút tham gia. SN chỉ nhận danh sách này (`participants`). Phiên bản và checksum của mô hình gốc do từng SL giữ trong session và SWOP đối chiếu qua `GET /v1/ml/session` trước khi mở vòng.
-3. **Trao đổi:** Client huấn luyện cục bộ và gửi trọng số kèm số mẫu. Trong cấu hình mẫu, leader luân phiên theo thứ tự SL-A, SL-B. Leader dùng số mẫu để tổng hợp Weighted FedAvg khi đã có đủ cập nhật.
-4. **Đồng bộ:** Hai SL cung cấp cùng trọng số chung. Client kiểm tra và áp dụng mô hình. SN ghi nhận ACK của SL tại điểm đồng bộ. SWOP đối chiếu trạng thái và các biên nhận hoàn thành theo cấu hình trước khi tiến vòng.
+Contract chọn admin theo quy tắc xác định: trong các thành viên có `make_me_admin = true`, xếp theo thứ tự
+đăng ký, admin của lần đồng bộ `s` là thành viên thứ `s mod (số thành viên sẵn sàng)`. Quy tắc này không phụ thuộc
+vào ai check in trước, nên leader xoay vòng đều. Với 3 nút, leader là nút 0, 1, 2, 0, 1, 2, … Thứ tự đăng ký
+(`index`) do SN gán lúc enroll, nên các nút khởi động theo thứ tự nào cũng được.
 
-Checkpoint lưu trọng số, còn thông tin điều phối đang chạy nằm trong RAM. Khi dịch vụ mất phiên, kiểm tra danh tính phiên và trạng thái đã xác nhận trước khi sử dụng kết quả. Phiên cũ có thể phải kết thúc và job mới cần mã phiên và thư mục kết quả riêng. Xem [giao thức và định danh](PROTOCOL.md) và [cấu hình](CONFIGURATION.md).
+## Khi leader hỏng
+
+SL của follower chờ file mô hình chung tối đa `leader_failure_timeout` (60 giây). Hết hạn, nó gọi `clear_admin`
+để bầu lại.
+
+**Giới hạn hiện tại:** trong contract Solidity, `clearAdmin` xóa admin rồi chạy lại cùng quy tắc `s mod n`. Vì
+`s` không đổi, lần bầu lại có thể chọn lại chính nút vừa hỏng. Ledger bộ nhớ (dùng khi thử nghiệm) thì loại nút
+hỏng khỏi lần bầu lại, nhưng chuỗi thật chưa làm như vậy. Do đó:
+
+- Cơ chế phát hiện leader hỏng chạy đúng. Việc chọn người thay thế chưa đáng tin trên chuỗi thật.
+- Chưa có phép thử tắt leader giữa vòng trên board.
+- Leader bỏ qua nút follower không trả lời (không tải được file) và tổng hợp phần còn lại. Phần này có trong mã
+  của SL nhưng chưa được đo trên board.
+
+Cách sửa dự kiến: contract nhớ danh sách nút bị loại trong lần đồng bộ hiện tại và bỏ qua chúng khi bầu lại.
+
+## Phép tổng hợp
+
+Leader gom mô hình cục bộ của các nút rồi gọi phương pháp tổng hợp đã chọn (`--merge-method`): `mean`,
+`coordmedian`, `geomedian`, `trimmed_mean`, `median`, `krum`, `multi_krum`, `dp_mean`. Có thể thêm phương pháp
+bằng entry point `openswarm.merge`, không cần đổi SN hay SL.
+
+**Giới hạn hiện tại về trọng số của `mean`:**
+
+- Mỗi nút gửi `nodeWeightage` (1 đến 100) lúc check in.
+- Contract Solidity không có hàm đọc trọng số theo vòng. Nên khi tổng hợp, SL của leader dùng **1.0** cho mọi
+  follower, trong khi phần của chính leader dùng `nodeWeightage` thật của nó.
+- Kết quả: với `nodeWeightage = 1` (mặc định), `mean` là trung bình đều. Với ví dụ digits (`nodeWeightage`
+  khoảng 64), phần của leader nặng gấp khoảng 64 lần mỗi follower trong vòng đó, và vai trò leader luân phiên.
+- `mean` ở đây **không** phải Weighted FedAvg theo số mẫu. Muốn trung bình đều, đặt `nodeWeightage=1`.
+- Các ví dụ vẫn hội tụ về cùng một mô hình trên các nút, nhưng đừng diễn giải trọng số theo số mẫu.
+
+## Lưu trữ và trạng thái
+
+| Dữ liệu | Nơi lưu | Mất thì sao |
+|---|---|---|
+| Chuỗi (block, trạng thái contract) | `net/<nút>/geth/data` | Chuỗi sync lại từ peer nếu còn đủ signer |
+| Địa chỉ contract | `net/<nút>/sn-data` | Sentinel deploy contract mới, swarm bị chia |
+| Khóa signer, `nodekey`, chứng chỉ | `net/<nút>/geth`, `net/<nút>/certs` | Nút không tham gia được. Tạo lại cần khóa CA |
+| Kết quả job | `net/<nút>/jobs/<context>/` | Chỉ mất kết quả của job đó |
+
+Trạng thái swarm nằm trên chuỗi, nên SN chạy lại vẫn đọc được trạng thái cũ từ chuỗi.
+Mỗi job dùng một `context` mới. Context cũ không chạy lại được trên cùng thư mục kết quả.
+
+## Mở rộng cho mô hình nhiều modal
+
+[`openswarm-vfl`](https://github.com/PNg-HA/openswarm-vfl) dùng đúng hạ tầng này (chuỗi, SN, mTLS, bầu leader) nhưng
+mỗi board giữ một modal của cùng các mẫu, nên không có gì để lấy trung bình. Merge là bàn giao phần mô hình của
+leader cho leader kế tiếp. Chạy trên 3 Orange Pi 5, leader xoay vòng đủ 3 board và kết quả trùng với huấn luyện
+tập trung.
+
+## Kiến trúc trước đây
+
+Phiên bản đầu của repo này dùng một bộ điều phối SWOP và một SN giữ trạng thái trong RAM trên máy A, giao tiếp
+bằng HTTP không mã hóa, và tổng hợp bằng Weighted FedAvg do repo tự viết. Mô hình đó là federated learning có
+server điều phối, và mất phiên SN thì job phải chạy lại. Nó đã được thay bằng kiến trúc trong tài liệu này. Mã cũ
+vẫn nằm trong lịch sử git, ở commit trước nhánh `refactor/ledger-architecture`.

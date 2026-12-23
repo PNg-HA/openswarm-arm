@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start geth + SN for one node and wait until the SN answers over mTLS.
-#   ledger/scripts/up.sh <node-dir>
+#   scripts/up.sh <node-dir>
 source "$(dirname "$0")/common.sh"
 load_node "$@"
 export MIN_PEERS="${MIN_PEERS:-$N_NODES}"
@@ -14,7 +14,7 @@ echo " run up.sh on the other nodes now, in parallel)"
 for _ in $(seq 1 120); do
   if sn_get /is_up | grep -q server-up; then
     echo "SN ${NODE_NAME} is up."
-    "$LEDGER_DIR/scripts/status.sh" "$NODE_DIR"
+    "$ROOT_DIR/scripts/status.sh" "$NODE_DIR"
     exit 0
   fi
   sleep 5

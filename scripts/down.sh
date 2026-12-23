@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop this node's containers. Chain data, keys and job results stay in <node-dir>.
-#   ledger/scripts/down.sh <node-dir>
+#   scripts/down.sh <node-dir>
 source "$(dirname "$0")/common.sh"
 load_node "$@"
 export MIN_PEERS="${MIN_PEERS:-$N_NODES}"
