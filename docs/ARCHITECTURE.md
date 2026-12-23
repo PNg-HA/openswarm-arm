@@ -99,7 +99,8 @@ vào ai check in trước, nên leader xoay vòng đều. Với 3 nút, leader l
 
 ## Khi leader hỏng
 
-SL của follower chờ file mô hình chung tối đa `leader_failure_timeout` (60 giây). Hết hạn, nó gọi
+SL của follower chờ file mô hình chung tối đa 90 giây kể từ khi đủ quorum check in: `quorum_wait_seconds` (30 giây,
+thời gian leader được chờ nút đến muộn) cộng `leader_failure_timeout` (60 giây). Hết hạn, nó gọi
 `clear_admin(context, followers_required, admin_uid)` để bầu lại. Contract (`SwarmBlackboard` phiên bản 2) xử lý như sau:
 
 - Ghi admin vừa hỏng vào danh sách loại của lần đồng bộ hiện tại (`_failedAdmin[context][sync]`), rồi bầu lại
@@ -111,6 +112,19 @@ SL của follower chờ file mô hình chung tối đa `leader_failure_timeout` 
 - Leader mà `mark_checkin_complete` hoặc `set_merged_file_ready` trả về `False` (đã bị thay) dừng việc của mình và
   chuyển sang làm follower của admin mới.
 - Leader bỏ qua follower không tải được file và tổng hợp phần còn lại.
+
+**Bầu lại không cứu được mọi trường hợp.** Bảng này đọc từ mã SL và contract của v0.3.1, chưa thử trên board:
+
+| Tình huống | Kết quả |
+|---|---|
+| Leader chết sau khi đủ quorum check in, trước khi báo mô hình chung sẵn sàng | Bầu leader mới sau khoảng 90 giây, vòng hiện tại xong |
+| Leader chết sau `set_merged_file_ready`, khi follower chưa tải xong | Contract từ chối bầu lại vì mô hình chung đã xong. Follower tải lỗi, SL ghi `SL session error` rồi thoát. Chạy lại job với context mới |
+| Một nút chết hẳn, `MIN_PEERS` bằng số nút (mặc định) | Các vòng sau không đủ quorum nên đồng hồ phát hiện lỗi không chạy. Mỗi vòng chờ tới `merge_timeout_seconds` (600 giây), rồi SL có thể lỗi |
+| Một nút chết hẳn, 3 nút, `MIN_PEERS=2` | Job chạy tiếp với 2 nút nhưng chậm hơn. Leader chờ thêm 30 giây mỗi vòng. Khi đến lượt nút đã chết làm leader, mất thêm khoảng 90 giây để bầu lại |
+
+Contract chỉ loại nút hỏng trong lần đồng bộ hiện tại và không xét nút đó còn check in hay không, nên nút đã chết vẫn
+được chọn lại ở các lần sau. Muốn job chịu được một nút hỏng, dùng 3 nút và chạy `train.sh` với `MIN_PEERS=2` trên
+mọi board.
 
 Hợp đồng đã chạy thử với `anvil` (chuỗi EVM thật) qua `OPENSWARM_TEST_RPC`, gồm cả việc tái hiện lỗi cũ trên
 contract phiên bản 1.

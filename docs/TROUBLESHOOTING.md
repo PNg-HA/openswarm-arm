@@ -30,7 +30,9 @@ Các lỗi dưới đây đều đã gặp khi chạy thật trên Orange Pi 5, 
 |---|---|
 | `job … already ran here` | Mỗi job cần context mới. Đổi tên context |
 | Job không bắt đầu, SL chờ | `MIN_PEERS` (mặc định là số nút) chưa đủ. Chạy `train.sh` trên mọi board với **cùng** context |
-| SL ghi `LFDR: admin produced no merged file in 60s` | Leader không trả lời trong 60 giây. Trên chuỗi contract phiên bản 2, các follower bầu leader mới và job tiếp tục. Trên chuỗi cũ (phiên bản 1) có thể bầu lại đúng nút hỏng, khi đó tạo chuỗi mới hoặc chạy lại job với context mới. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng) |
+| SL ghi `LFDR: admin … published no merged model within 90s of the quorum` (image trước v0.3.1: `LFDR: admin produced no merged file in 60s`) | Leader không báo mô hình chung trong 90 giây kể từ khi đủ quorum. Trên chuỗi contract phiên bản 2, các follower bầu leader mới và hoàn tất vòng đó. Nếu nút hỏng không quay lại, các vòng sau chỉ chạy tiếp được khi `MIN_PEERS` nhỏ hơn số nút. Trên chuỗi cũ (phiên bản 1) có thể bầu lại đúng nút hỏng, khi đó tạo chuỗi mới hoặc chạy lại job với context mới. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng) |
+| SL ghi `SL session error` khi đang tải mô hình chung | Leader chết sau khi báo mô hình chung sẵn sàng. Giai đoạn này không bầu lại được. Chạy lại job với context mới |
+| Mất một nút, các vòng sau đứng khoảng 600 giây | `MIN_PEERS` mặc định bằng số nút nên không đủ quorum. Bật lại nút đó, hoặc chạy lại job với context mới và `MIN_PEERS=2` (mạng 3 nút) |
 | Một nút treo sau lần bầu lại đầu tiên | Từng gặp khi khởi động ML trước khi cả hai SL đăng ký xong với SN (chạy tay bằng `docker run`). Dùng `train.sh`, khởi động SL và ML cùng lúc bằng Compose. Nếu vẫn gặp, báo lại cùng `sl.log` |
 | Cùng kết quả nhưng không phải trung bình theo số mẫu | Trọng số là `nodeWeightage` của từng nút, không phải số mẫu thật. Đặt `nodeWeightage` tỉ lệ với số mẫu để có Weighted FedAvg, hoặc cùng giá trị để trung bình đều. Xem [phép tổng hợp](ARCHITECTURE.md#phép-tổng-hợp) |
 | Tổng hợp bị từ chối | Các nút gửi tên tensor hoặc shape khác nhau. Mọi nút phải dùng cùng mô hình |

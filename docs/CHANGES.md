@@ -78,7 +78,7 @@ Image v0.3.0 và `han-vfl:v0.2.0` vẫn còn trên Docker Hub và vẫn mang hai
 
 | Kiểm tra | Môi trường | Kết quả |
 |---|---|---|
-| Test của repo này | `python3 -B -m unittest discover -s tests` | 20 pass |
+| Test của repo này | `python3 -B -m unittest discover -s tests` | 21 pass |
 | Máy trạng thái, router, SL, hợp nhất | unit test của `openswarm` | merge 21, api 34 (+10 bỏ qua), sl 23 (+1 bỏ qua), client 6 + 13 |
 | Contract v2 trên chuỗi EVM thật | `anvil`, `OPENSWARM_TEST_RPC` | 7/7 |
 | Adapter TF | Keras 3 (TF 2.20), Keras 2 (TF 2.15.1) | 13/13 |
@@ -94,7 +94,24 @@ Image v0.3.0 và `han-vfl:v0.2.0` vẫn còn trên Docker Hub và vẫn mang hai
 
 Các số đo trong [RESULTS](RESULTS.md) ngoài mục v0.3.1 được đo trên image cũ.
 
-## 6. Trạng thái PR
+## 6. Đính chính tài liệu và sửa `train.sh` (2026-12-23)
+
+`scripts/train.sh` in `coef_checksum` ở dòng cuối, nhưng `examples/nids-cnn` ghi `weights_checksum`, nên script báo
+`KeyError` sau khi job NIDS đã xong. Giờ script in khóa `*_checksum` có trong `result.json`, và chấp nhận job chưa có
+số đo cục bộ (ít vòng hơn `SYNC_EVERY`). Có test. Tìm ra bằng cách đọc mã, chưa chạy job NIDS trên swarm.
+
+Tài liệu được đối chiếu với mã SL và contract v0.3.1. Không đổi image, không có phép đo mới.
+
+| Chỗ sai hoặc thiếu | Đã sửa thành | Căn cứ trong `PNg-HA/openswarm` |
+|---|---|---|
+| Follower chờ leader 60 giây | 90 giây kể từ khi đủ quorum (30 + 60), và dòng log mới | `round_driver.py`, `_run_follower` |
+| Leader hỏng thì "job tiếp tục" | Liệt kê trường hợp bầu lại không cứu được, và khi nào cần `MIN_PEERS=2` | `_run_follower`, `clearAdmin`, `_eligible` |
+| Job ngắn thiên về leader cuối | Chỉ đúng với contract phiên bản 1 | Lỗi 2 ở mục 2 |
+
+Hai giới hạn còn trong mã, chưa sửa: SL thoát khi tải mô hình chung lỗi, và nút đã chết vẫn được bầu ở các lần đồng bộ
+sau.
+
+## 7. Trạng thái PR
 
 - PR #5 nằm trên PR #4 (pin image v0.3.0). Merge #4 trước, hoặc merge #5 rồi đóng #4. Cả hai đều đổi `images.env`: #5 ghim v0.3.1.
 - Repo nguồn của image (`PNg-HA/openswarm`) và `openswarm-vfl` ở chế độ riêng tư. Image trên Docker Hub công khai.

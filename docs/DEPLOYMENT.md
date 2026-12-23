@@ -16,6 +16,9 @@ Hướng dẫn dựng một swarm trên hai hoặc ba board, chạy một job, v
 **Chọn số nút:** dùng **3 nút** nếu cần chịu được một board hỏng. Chuỗi 2 nút dừng khi mất một nút, vì Clique
 cần hơn nửa số signer trực tuyến.
 
+Số nút chỉ giữ cho chuỗi chạy tiếp. Muốn job cũng chạy tiếp khi mất một board, đặt `MIN_PEERS=2` khi gọi `train.sh`
+trên mọi board, vì mặc định `MIN_PEERS` bằng số nút. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng).
+
 Mỗi board cần địa chỉ cố định. Chứng chỉ ghi đúng IP đó, nên đổi IP phải tạo lại chứng chỉ.
 
 ## 1. Tạo mạng (một lần, trên máy vận hành)
@@ -76,8 +79,8 @@ scripts/train.sh net/opi5 digits-001      # board B
 
 Ví dụ huấn luyện bộ phân loại tuyến tính trên bộ chữ số của scikit-learn, chia lệch giữa các nút. Script in độ
 chính xác trước lần tổng hợp đầu và sau khi kết thúc. Sau swarm, các nút giữ cùng một mô hình
-(`coef_checksum` bằng nhau). Với job ngắn, mô hình đó thiên về leader của lần tổng hợp cuối
-([vì sao](ARCHITECTURE.md#phép-tổng-hợp), [số đo](RESULTS.md)). Kết quả nằm trong `net/<nút>/jobs/<context>/`:
+(`coef_checksum` bằng nhau). Trên chuỗi cũ (contract phiên bản 1), job ngắn cho mô hình thiên về leader của lần tổng
+hợp cuối ([vì sao](ARCHITECTURE.md#phép-tổng-hợp), [số đo](RESULTS.md)). Kết quả nằm trong `net/<nút>/jobs/<context>/`:
 
 | File | Nội dung |
 |---|---|

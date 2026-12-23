@@ -101,7 +101,8 @@ Chi tiết và cách đo: [kết quả](docs/RESULTS.md).
 - **Chuỗi tạo trước v0.3.1 dùng contract phiên bản 1.** Trên đó leader hỏng có thể bị bầu lại đúng nút hỏng, và
   `mean` tính mọi follower với trọng số 1.0. Tạo chuỗi mới bằng `new_chain.py` để có contract phiên bản 2
   (loại leader hỏng, đọc trọng số thật). [Chi tiết](docs/ARCHITECTURE.md#khi-leader-hỏng).
-- **Chuỗi 2 nút dừng khi mất một nút.** Cần 3 nút để chịu được 1 nút hỏng.
+- **Chuỗi 2 nút dừng khi mất một nút.** Cần 3 nút để chịu được 1 nút hỏng, và
+  chạy job với `MIN_PEERS=2` (mặc định là số nút). [Các trường hợp không cứu được](docs/ARCHITECTURE.md#khi-leader-hỏng).
 - **Khóa CA nằm trên máy vận hành.** Mất khóa này thì không cấp được chứng chỉ cho nút mới.
 - Image chỉ có ví dụ scikit-learn. Mô hình lớn hơn dùng `han-user-hf` (LoRA trên Qwen3-0.6B, đã chạy trên amd64).
 

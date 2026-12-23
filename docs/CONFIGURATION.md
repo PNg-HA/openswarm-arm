@@ -39,7 +39,7 @@ mới, sửa `images.env` trước khi chạy `new_chain.py`. Test kiểm tra m�
 | `ROUNDS` | 30 | Số lượt huấn luyện cục bộ (ví dụ digits) |
 | `SYNC_EVERY` | 5 | Số lượt giữa hai lần tổng hợp |
 | `MERGE` | `mean` | Phương pháp tổng hợp. Xem bên dưới |
-| `MIN_PEERS` | `N_NODES` | Số nút tối thiểu để một lần đồng bộ bắt đầu |
+| `MIN_PEERS` | `N_NODES` | Số nút tối thiểu để một lần đồng bộ bắt đầu. Giữ mặc định thì mất một nút là không đủ quorum. Đặt 2 cho mạng 3 nút nếu cần chịu một nút hỏng, cùng giá trị trên mọi board |
 | `USER_IMAGE` | từ `node.env` | Image ML khác, cùng giao thức |
 
 `train.sh` nhận `<thư mục nút>` và `<context>`. Context khớp `[A-Za-z0-9._-]{1,64}`. Tên khớp trên mọi board.
@@ -65,8 +65,8 @@ Thêm phương pháp mới: đóng gói một lớp `MergeMethod` và đăng ký
 | `--min-peers` | `MIN_PEERS` | |
 | `--merge-method` | `MERGE` | |
 | `--member-id` | `sl-<tên nút>` | |
-| `leader_failure_timeout` | 60 s | Trong mã SL, chưa có cờ. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng) |
-| `quorum_wait_seconds` | 30 s | Trong mã SL. Leader chờ thêm bấy lâu sau khi đủ quorum |
+| `leader_failure_timeout` | 60 s | Trong mã SL, chưa có cờ. Follower chờ giá trị này cộng `quorum_wait_seconds`, tổng 90 s kể từ khi đủ quorum. Xem [khi leader hỏng](ARCHITECTURE.md#khi-leader-hỏng) |
+| `quorum_wait_seconds` | 30 s | Trong mã SL. Leader chờ thêm tối đa bấy lâu sau khi đủ quorum, nếu còn nút chưa check in |
 | `merge_timeout_seconds` | 600 s | Trong mã SL. Thời gian tối đa cho một lần đồng bộ |
 
 ## Giới hạn tài nguyên (trong `compose.yaml`)
