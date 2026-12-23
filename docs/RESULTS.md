@@ -72,7 +72,7 @@ cây thư mục mới. Môi trường: WSL2 amd64, 2 nút trên một máy (`--p
   64, leader dùng giá trị đó cho mình và 1.0 cho follower. Đã đọc ra từ mã trước khi đo, và lần chạy này khớp.
 - Vì vậy kết quả 0.900 trên hai Orange Pi (30 vòng, 6 lần merge, leader đổi qua nhiều lần) khác với kết quả này:
   nhiều lần tổng hợp với leader luân phiên pha trộn dần hai mô hình, còn job ngắn thì không.
-- Đã sửa trong v0.3.1: SL đọc trọng số của từng nút từ contract phiên bản 2 (chưa đo lại trên board). Với chuỗi cũ, đặt `nodeWeightage=1` trên mọi nút để `mean` là trung bình đều.
+- Đã sửa trong v0.3.1: SL đọc trọng số của từng nút từ contract phiên bản 2 (xem phần v0.3.1 ở cuối: chưa đo lại trên board). Với chuỗi cũ, đặt `nodeWeightage=1` trên mọi nút để `mean` là trung bình đều.
 - File kết quả của hai nút: `docs/evidence/result-a.json` và `result-b.json`.
 
 ## Image v0.3.0 so với v0.2.2 trên Orange Pi 5 Pro và Raspberry Pi 5 (2026-12-23)
@@ -115,3 +115,18 @@ mẫu và không có gì để lấy trung bình. Xem [`openswarm-vfl`](https://
 - Luồng mới trên board arm64 sau khi đưa các file lên gốc repo. Mới chạy trên WSL amd64.
 - Hiệu năng của `han-user-hf` trên arm64. Đã chạy trên amd64.
 - Chuỗi chạy liên tục nhiều ngày.
+
+## v0.3.1: sửa bầu lại leader và trọng số (2026-12-23)
+
+Phạm vi kiểm chứng của bản sửa này, nói rõ cái gì đã chạy và cái gì chưa.
+
+| Kiểm tra | Môi trường | Kết quả |
+|---|---|---|
+| Máy trạng thái bộ nhớ, router HTTP, SL (leader thay, follower đổi leader, trọng số) | unit test | api 34 pass, sl 23 pass, merge 21 pass |
+| Contract `SwarmBlackboard` v2 trên chuỗi EVM thật | `anvil`, `OPENSWARM_TEST_RPC` | 7/7 pass. Trên artifact v1, `clearAdmin` giữ nguyên admin `n0` (tái hiện lỗi cũ) |
+| Adapter TensorFlow | Keras 3 (TF 2.20) và Keras 2 (TF 2.15.1) | 13/13 pass. Keras 3 cần khóa trọng số theo vị trí và `self._net` |
+| NIDS CNN, 1 nút, `SWARM_LOOPBACK=1`, root chỉ đọc, không mạng | image `han-user-nids`, amd64 | 6 vòng, loss 0.986 → 0.619. Shard lệch nhãn nên accuracy 0.48, đúng dự kiến |
+
+**Chưa đo:** chạy trên board arm64 với chuỗi mới (contract v2), tắt leader giữa vòng trên board, và NIDS CNN qua
+swarm hai nút. Các phép thử này cần chuỗi mới vì chuỗi cũ giữ contract v1. Số đo ở các phần trên của tài liệu này
+vẫn là của image cũ.

@@ -8,17 +8,23 @@ Repo này không build image. Nó dùng image đã publish trên Docker Hub, ghi
 | Biến | Image | Nén (arm64 / amd64) | Việc |
 |---|---|---|---|
 | `GETH_IMAGE` | `ethereum/client-go:v1.13.15` | – | geth và miner-gate |
-| `SN_IMAGE` | `phamngha/han-sn:v0.3.0` | 78 / 78 MB | SN |
-| `SL_IMAGE` | `phamngha/han-sl:v0.3.0` | 57 / 57 MB | SL |
-| `USER_IMAGE` | `phamngha/han-user-sklearn:v0.3.0` | 103 / 105 MB | ML ví dụ scikit-learn |
+| `SN_IMAGE` | `phamngha/han-sn:v0.3.1` | 78 / 78 MB | SN |
+| `SL_IMAGE` | `phamngha/han-sl:v0.3.1` | 57 / 57 MB | SL |
+| `USER_IMAGE` | `phamngha/han-user-sklearn:v0.3.1` | 103 / 105 MB | ML ví dụ scikit-learn |
 
 Image khác cùng họ, dùng bằng cách đặt `USER_IMAGE`:
 
 | Image | Nén (arm64 / amd64) | Việc |
 |---|---|---|
-| `phamngha/han-user-hf:v0.3.0` | 222 / 260 MB | LoRA trên Hugging Face, PyTorch CPU |
-| `phamngha/han-torch:v0.3.0` | 177 / 214 MB | PyTorch CPU, lớp nền cho các image ML dùng torch |
-| `phamngha/han-swop:v0.3.0` | 61 / 61 MB | Operator SWOP. Repo này không dùng |
+| `phamngha/han-user-hf:v0.3.1` | 222 / 260 MB | LoRA trên Hugging Face, PyTorch CPU |
+| `phamngha/han-torch:v0.3.1` | 177 / 214 MB | PyTorch CPU, lớp nền cho các image ML dùng torch |
+| `phamngha/han-swop:v0.3.1` | 61 / 61 MB | Operator SWOP. Repo này không dùng |
+| `phamngha/han-user-tf:v0.3.1` | chưa đo | TensorFlow 2.20 / Keras 3 trên `han-base`, dùng với `openswarm.tf` |
+| `phamngha/han-user-nids:v0.3.1` | chưa đo (khoảng 1.7 GB giải nén, amd64) | CNN phát hiện xâm nhập ([`examples/nids-cnn`](../examples/nids-cnn)) |
+Digest của `han-user-nids:v0.3.1`: `sha256:d8c75ee1964d505697c29b05b72a798bf4424d7cb72a408ee09341d94fda098a`.
+Kích thước trong bảng đo ở v0.3.0. v0.3.1 chỉ đổi mã Python (sửa bầu lại leader, trọng số, adapter TensorFlow).
+`han-user-nids` không dựng trên `han-base` vì cần TensorFlow 2.15.1 và numpy 1.26 (`han-base` có numpy 2.x),
+nên nó không dùng chung lớp nền với SN và SL.
 
 ## Vì sao nhẹ
 
@@ -40,7 +46,7 @@ Số đo và so sánh với v0.2.2: [kết quả](RESULTS.md), và `docs/slim-im
 
 ```bash
 # Lấy digest của một tag
-docker buildx imagetools inspect phamngha/han-sn:v0.3.0 | grep '^Digest'
+docker buildx imagetools inspect phamngha/han-sn:v0.3.1 | grep '^Digest'
 ```
 
 1. Với mạng mới: sửa dòng tương ứng trong `images.env` (dạng `tên:tag@sha256:…`), rồi chạy `new_chain.py`.

@@ -112,6 +112,7 @@ openswarm/
 ├── compose.yaml    # geth, miner-gate, SN, và khi chạy job thì thêm SL + ML
 ├── images.env      # image ghim theo digest
 ├── new_chain.py    # tạo chuỗi, khóa, chứng chỉ mTLS và node.env cho từng nút
+├── examples/       # ví dụ ML ngoài scikit-learn: nids-cnn (Keras)
 ├── scripts/        # up, status, train, down và công cụ sinh chứng chỉ
 ├── tests/          # kiểm tra offline: không gọi Docker, không mở mạng
 └── docs/           # kiến trúc, giao thức, triển khai, cấu hình, tích hợp mô hình, kết quả

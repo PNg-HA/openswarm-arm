@@ -84,6 +84,7 @@ không đóng góp. Trên chuỗi tạo trước v0.3.1 (contract phiên bản 1
 | Ví dụ | Image | Dùng khi |
 |---|---|---|
 | `sklearn-digits` | `han-user-sklearn` | Thử nhanh, board nhỏ, không cần tải dữ liệu |
+| `nids-cnn` | `han-user-nids` | CNN 2.241 tham số phát hiện xâm nhập từ [`nids-ml-pipeline`](https://github.com/TheAnh-05-UIT/nids-ml-pipeline). Dữ liệu mặc định là tổng hợp để thử luồng chạy, không đo chất lượng phát hiện. Muốn dữ liệu thật, thay `load_local_data()` |
 | `hf-lora` | `han-user-hf` | LoRA trên Qwen3-0.6B bằng PyTorch CPU. Mô hình gắn từ ngoài. Đã chạy trên amd64 |
 
 Dùng image khác bằng cách đặt `USER_IMAGE` khi chạy `train.sh`. Image tự build cần cùng giao thức: cài
