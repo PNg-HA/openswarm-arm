@@ -62,7 +62,7 @@ Một lần đồng bộ: mỗi SL check in trên SN của mình. Hợp đồng 
 
 ## Yêu cầu
 
-- Mỗi máy: Linux `arm64` hoặc `amd64`, Docker Engine, Docker Compose v2.24 trở lên, `curl`, `python3`. RAM trống khoảng 1.5 GB cho ví dụ scikit-learn. Ổ đĩa trống khoảng 1.2 GB cho image: geth 97 MB và bộ SN + SL + user-sklearn v0.3.0 (tải về 125 MB trên arm64, giải nén khoảng 1 GB).
+- Mỗi máy: Linux `arm64` hoặc `amd64`, Docker Engine, Docker Compose v2.24 trở lên, `curl`, `python3`. RAM trống khoảng 1.5 GB cho ví dụ scikit-learn. Ổ đĩa trống ít nhất 1 GB: image chiếm khoảng 0.7 GB (đo trên rpi5: lớp base dùng chung 254 MB, SN thêm 105 MB, SL thêm 0, user-sklearn thêm 218 MB, cộng geth 97 MB), phần còn lại dành cho dữ liệu chain và kết quả job. Tải về 125 MB trên arm64.
 
 ## Image
 
